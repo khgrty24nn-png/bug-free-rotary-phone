@@ -76,7 +76,7 @@ Anything new must be justified in `ARCHITECTURE.md` § CDN deps.
 
 ## 4. Bump `<meta name="app-version">` in `index.html` AND `APP_VERSION` in `sw.js`
 
-Both must match for the SW update flow to work. Current: `3.0.0`.
+Both must match for the SW update flow to work. Current: `3.1.0`.
 
 ```bash
 grep 'app-version' index.html
@@ -102,14 +102,12 @@ done
 
 Open `deploy/screenshots/v3/insights-now.png` first — the four cards (Weekly Insights, Drift, Sprint Progress, Freedom Ratio) should be visible, the Now sub-tab should be active. Other sub-tabs render in empty-state.
 
-## 6. Sync `deploy/` (index.html AND sw.js) and drag the folder onto Netlify
+## 6. Sync `deploy/` and drag the folder onto Netlify
 
-`deploy/` is the only thing that ships. **Both** files must be present at the deploy root — the SW must live at the site root to control the whole origin.
+`deploy/` is the only thing that ships. Since v3.1 it holds `index.html`, `sw.js`, `manifest.webmanifest`, `_headers` and the three icons; the SW must live at the site root to control the whole origin.
 
 ```bash
-cp index.html deploy/index.html
-cp sw.js deploy/sw.js
-ls deploy/  # expect: index.html  screenshots/  sw.js
+./sync-deploy.sh   # copies every file above into deploy/ and lists them
 open https://app.netlify.com/drop
 ```
 

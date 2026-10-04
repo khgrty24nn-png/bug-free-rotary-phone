@@ -1,0 +1,10 @@
+# Netlify: never let the browser's HTTP cache hold the page or the service
+# worker — they must be re-fetched on every open so a deploy shows up.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache

@@ -4,6 +4,29 @@ All notable changes to the P2030 Tracker PWA. Format follows [Keep a Changelog](
 
 ---
 
+## 3.1.0 — 2026-10-04
+
+### Added
+- **Log tab (new default).** Mobile-first logging:
+  - *Rapido*: one tap on a tile writes the log for Oggi / Ieri / Altro giorno; the toast offers −30 / +30 / Annulla on the doc just written. Filippo's tiles sit in a 2-column grid with this week's hours vs the weekly target on top.
+  - *Ricorrenti*: pick a schema (Axyon working days, pickup Mon+Fri, alternate weekends, CEP Monday), edit any field before writing (text, goal, minutes, weekdays, every 1/2 weeks, holidays), preview every date, untick the ones to skip, then write them in one batch. Dates that already hold the same log are skipped. "Annulla tutto" deletes the whole batch.
+  - Tiles and schemas are editable in the app and stored in `users/{uid}/settings/quicklog`.
+- `manifest.webmanifest`, home-screen icons and iOS `apple-mobile-web-app-*` meta: the home-screen icon now opens as a standalone app.
+- `_headers` (Netlify): `Cache-Control: no-cache` on `/`, `index.html`, `sw.js`, the manifest.
+- `sync-deploy.sh`: copies every file Netlify needs into `deploy/`.
+- `tools/merge-uids.mjs`: temporary one-off to consolidate all UIDs into the Google account's UID (dry run by default, backup first, sequential, never deletes).
+
+### Changed
+- **Service worker:** the page and manifest are network-first (cached copy only offline). Before, `index.html` was cache-first, so every open showed the previous deploy. CDN libraries and fonts stay cache-first.
+- The page checks for a new service worker every time the app returns to the foreground, and applies a waiting update automatically at launch (the banner still appears for an update found mid-session).
+- **Sign-in restricted to `paolo.demeo@gmail.com`.** Anonymous sessions and other Google accounts are signed out with a message; the Google picker is pre-filled with that account. This stops new UIDs from appearing.
+- App version `3.0.0` → `3.1.0` (`<meta name="app-version">` and `APP_VERSION` in `sw.js`).
+
+### Removed
+- Gemini AI weekly retro (D1), monthly coaching (D2), stuck-goal nudge (D3) and their settings panel (D4). Existing `weekly_snapshots.aiRetro` and `monthly_coaching` docs are kept and still exported. The v1 "AI Review" button still uses Gemini.
+
+---
+
 ## 3.0.0 — 2026-05-27
 
 ### Added

@@ -1,10 +1,11 @@
 // P2030 Tracker — Service Worker
-// Cache-first for the app shell; passthrough for Firebase Auth, Firestore,
-// and Gemini (live data must always be fresh). When the cache name (version)
+// Network-first for the page itself (index.html, manifest) so a deploy shows
+// up on the next open; cache-first for CDN libraries and fonts; passthrough
+// for Firebase Auth, Firestore and Gemini (live data must always be fresh). When the cache name (version)
 // changes a redeploy produces a new install → activate → broadcast cycle;
 // the page shows a "Refresh to update" banner.
 
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.1.0';
 const CACHE_NAME = 'p2030-shell-' + APP_VERSION;
 
 // App shell. Same-origin assets use relative paths so this works under both
@@ -12,6 +13,8 @@ const CACHE_NAME = 'p2030-shell-' + APP_VERSION;
 const APP_SHELL = [
     './',
     './index.html',
+    './manifest.webmanifest',
+    './icon-192.png',
     // CDN assets we want available offline. opaque-response is fine for cache.
     'https://cdn.tailwindcss.com',
     'https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap',
@@ -72,7 +75,31 @@ self.addEventListener('fetch', (event) => {
     // chrome-extension:// etc.
     if (!url.protocol.startsWith('http')) return;
 
-    // Strategy: cache-first with background refresh.
+    // Page + manifest: network-first, cached copy only as a fallback. Before
+    // v3.1 these were cache-first too, so every open showed the previous
+    // deploy and iOS needed a delete + re-add of the home-screen icon.
+    const sameOrigin = url.origin === self.location.origin;
+    if (req.mode === 'navigate' || (sameOrigin && /(\/|\.html|\.webmanifest)$/.test(url.pathname))) {
+        event.respondWith((async () => {
+            const cache = await caches.open(CACHE_NAME);
+            try {
+                // fetch(url), not fetch(req, init): a navigate-mode Request
+                // can't be re-created with an init object.
+                const fresh = await fetch(req.url, { cache: 'no-store', credentials: 'same-origin' });
+                if (fresh && fresh.ok) await cache.put(req, fresh.clone());
+                return fresh;
+            } catch (err) {
+                const cached = await cache.match(req, { ignoreVary: true, ignoreSearch: true })
+                    || await cache.match('./index.html');
+                if (cached) return cached;
+                throw err;
+            }
+        })());
+        return;
+    }
+
+    // Everything else (CDN libraries, fonts, icons): cache-first with
+    // background refresh.
     event.respondWith((async () => {
         const cache = await caches.open(CACHE_NAME);
         const cached = await cache.match(req, { ignoreVary: true });
@@ -87,19 +114,10 @@ self.addEventListener('fetch', (event) => {
             return cached;
         }
         // Cache miss — fetch and cache for next time
-        try {
-            const fresh = await fetch(req);
-            if (fresh && fresh.ok && (url.origin === self.location.origin || url.hostname.endsWith('jsdelivr.net') || url.hostname.endsWith('gstatic.com') || url.hostname.endsWith('googleapis.com'))) {
-                try { await cache.put(req, fresh.clone()); } catch { /* opaque or invalid — ignore */ }
-            }
-            return fresh;
-        } catch (err) {
-            // Offline + uncached navigation: fall back to the cached app shell
-            if (req.mode === 'navigate') {
-                const shell = await cache.match('./index.html');
-                if (shell) return shell;
-            }
-            throw err;
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok && (sameOrigin || url.hostname.endsWith('jsdelivr.net') || url.hostname.endsWith('gstatic.com') || url.hostname.endsWith('googleapis.com'))) {
+            try { await cache.put(req, fresh.clone()); } catch { /* opaque or invalid — ignore */ }
         }
+        return fresh;
     })());
 });

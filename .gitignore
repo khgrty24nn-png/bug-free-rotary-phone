@@ -1,0 +1,5 @@
+.DS_Store
+node_modules/
+mcp-server/service-account-key.json
+p2030-backup-*.json
+.claude/settings.local.json

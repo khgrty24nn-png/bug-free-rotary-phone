@@ -2,8 +2,16 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="app-version" content="3.0.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="app-version" content="3.1.0">
+    <!-- v3.1: real home-screen app on iOS (standalone, own icon) -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="P2030">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#4470AD">
     <title>P 2030 Tracker</title>
     <script src="https://cdn.tailwindcss.com"></script>
     
@@ -23,7 +31,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc, deleteDoc, updateDoc, collection, query, onSnapshot, orderBy, limit, addDoc, serverTimestamp, Timestamp, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, getDoc, setDoc, deleteDoc, updateDoc, collection, query, onSnapshot, orderBy, limit, addDoc, serverTimestamp, Timestamp, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // --- CONFIGURATION ---
         const firebaseConfig = {
@@ -35,6 +43,9 @@
             appId: "1:694835920100:web:26c26caef9aca00ce600f1",
             measurementId: "G-GGJRHLHYBB"
         };
+
+        // The only Google account allowed to sign in (see onAuthStateChanged).
+        const ALLOWED_EMAIL = 'paolo.demeo@gmail.com';
 
         const DEFAULT_GOAL_TITLES = [
             "Father to Filippo (present, playful, reliable).",
@@ -97,6 +108,14 @@
                 auth = getAuth(app);
                 
                 onAuthStateChanged(auth, (user) => {
+                    // v3.1: single canonical account. Anonymous sessions and any
+                    // other Google account would create a new UID with its own
+                    // copy of the data (the old 6-UID problem), so sign them out.
+                    if (user && (user.isAnonymous || (user.email || '').toLowerCase() !== ALLOWED_EMAIL)) {
+                        signOut(auth);
+                        showMessage('error', `Usa l'account ${ALLOWED_EMAIL}. Accesso con ${user.email || 'account anonimo'} non consentito.`, false);
+                        return;
+                    }
                     if (user) {
                         userId = user.uid;
                         loginScreen.classList.add('hidden');
@@ -119,6 +138,7 @@
         // --- AUTH ACTIONS ---
         window.loginWithGoogle = async () => {
             const provider = new GoogleAuthProvider();
+            provider.setCustomParameters({ login_hint: ALLOWED_EMAIL, prompt: 'select_account' });
             try {
                 await signInWithPopup(auth, provider);
             } catch (error) {
@@ -135,6 +155,7 @@
         window.logout = () => { signOut(auth); }
 
         function attachListeners() {
+            qlAttachSettings();
             const goalsCol = collection(db, `users/${userId}/goals`);
             onSnapshot(query(goalsCol), (snapshot) => {
                 goals = [];
@@ -146,6 +167,7 @@
                 renderProgressView();
                 renderPaceCalculator();
                 renderWeeklyScorecard();
+                renderQuickLog();
                 if (!document.getElementById('insightsView')?.classList.contains('hidden')) renderInsights();
                 cacheGoalsToIDB();
             });
@@ -162,6 +184,7 @@
                 renderPieChart();
                 renderPaceCalculator();
                 renderWeeklyScorecard();
+                renderQuickLog();
                 if (!document.getElementById('insightsView')?.classList.contains('hidden')) renderInsights();
                 cacheLogsToIDB();
                 // First time we get fresh data after offline, drain the queue
@@ -1090,9 +1113,21 @@
         async function registerServiceWorker() {
             if (!('serviceWorker' in navigator)) return;
             try {
-                const reg = await navigator.serviceWorker.register('./sw.js');
-                // If a SW is already installing (i.e. a new version arrived)
-                if (reg.waiting) showUpdateBanner(reg);
+                const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+                // v3.1: a new SW already waiting at launch → nothing typed yet,
+                // apply it straight away instead of asking for a tap.
+                if (reg.waiting && navigator.serviceWorker.controller) {
+                    navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true });
+                    waitingSWReg = reg;
+                    applyUpdate();
+                    return;
+                }
+                // iOS home-screen apps resume from background without a
+                // navigation, so the browser never re-checks sw.js. Check on
+                // every return to the foreground.
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible') reg.update().catch(() => {});
+                });
                 reg.addEventListener('updatefound', () => {
                     const sw = reg.installing;
                     if (!sw) return;
@@ -1725,29 +1760,23 @@
 
         // --- Tab switcher ---------------------------------------------------
         window.switchTab = (tab) => {
-            const trackerView = document.getElementById('trackerView');
-            const insightsView = document.getElementById('insightsView');
-            const trackerBtn = document.getElementById('tabTrackerBtn');
-            const insightsBtn = document.getElementById('tabInsightsBtn');
+            const views = { log: ['quickView', 'tabLogBtn'], tracker: ['trackerView', 'tabTrackerBtn'], insights: ['insightsView', 'tabInsightsBtn'] };
+            if (!views[tab]) tab = 'log';
             const active = 'bg-white text-blue-700 shadow';
             const inactive = 'text-white hover:bg-white/20';
+            Object.entries(views).forEach(([key, [viewId, btnId]]) => {
+                const on = key === tab;
+                document.getElementById(viewId)?.classList.toggle('hidden', !on);
+                const btn = document.getElementById(btnId);
+                if (!btn) return;
+                btn.className = `flex-1 py-2 px-3 rounded-lg text-sm font-bold transition ${on ? active : inactive}`;
+                btn.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
             if (tab === 'insights') {
-                trackerView.classList.add('hidden');
-                insightsView.classList.remove('hidden');
-                trackerBtn.className = `flex-1 py-2 px-3 rounded-lg text-sm font-bold transition ${inactive}`;
-                insightsBtn.className = `flex-1 py-2 px-3 rounded-lg text-sm font-bold transition ${active}`;
-                trackerBtn.setAttribute('aria-selected', 'false');
-                insightsBtn.setAttribute('aria-selected', 'true');
                 renderInsights();
                 ensureWeeklySnapshot();
-            } else {
-                trackerView.classList.remove('hidden');
-                insightsView.classList.add('hidden');
-                trackerBtn.className = `flex-1 py-2 px-3 rounded-lg text-sm font-bold transition ${active}`;
-                insightsBtn.className = `flex-1 py-2 px-3 rounded-lg text-sm font-bold transition ${inactive}`;
-                trackerBtn.setAttribute('aria-selected', 'true');
-                insightsBtn.setAttribute('aria-selected', 'false');
             }
+            if (tab === 'log') renderQuickLog();
         };
 
         // --- Export JSON (Insights) + Chief summary -----------------------
@@ -1882,8 +1911,6 @@
             // Render the newly-active subtab's cards on demand.
             renderActiveInsightsSubtab();
 
-            // Lazy-load AI for the Retro subtab (D1+D2) if user opens it
-            if (subtab === 'retro') maybeRunAiCoaching();
         };
 
         // --- Date helpers used by v3 analytics ----------------------------
@@ -2378,351 +2405,17 @@
 
 
         // ================================================================
-        // === v3 WORKSTREAM D — AI COACHING LOOP =========================
+        // === v3 WORKSTREAM D — AI COACHING LOOP (removed in v3.1) ========
         // ================================================================
-        // D1. Weekly retro narrative — 1 Gemini call/week, cached on snapshot
-        // D2. Monthly coaching prompt — 1 call/month, cached in monthly_coaching/{YYYY-MM}
-        // D3. Goal-stuck nudge — 1 call/week/goal, cached in localStorage
-        // D4. Settings panel — toggles for D1..D3 in localStorage
+        // D1 weekly retro, D2 monthly coaching, D3 stuck-goal nudge and the
+        // D4 toggles were Gemini-backed and have been disconnected. Existing
+        // weekly_snapshots.aiRetro and monthly_coaching docs stay in Firestore
+        // and are still included in the Insights JSON export.
 
-        const GEMINI_MODEL_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview:generateContent';
-
-        // --- D4. Toggles ---------------------------------------------------
-        const AI_TOGGLES_KEY = 'p2030_ai_toggles';
-        function loadAiToggles() {
-            try {
-                const raw = localStorage.getItem(AI_TOGGLES_KEY);
-                if (raw) return JSON.parse(raw);
-            } catch {}
-            return { weekly: true, monthly: true, nudge: true };
-        }
-        function applyAiTogglesToUI() {
-            const t = loadAiToggles();
-            const w = document.getElementById('aiToggleWeekly');
-            const m = document.getElementById('aiToggleMonthly');
-            const n = document.getElementById('aiToggleNudge');
-            if (w) w.checked = !!t.weekly;
-            if (m) m.checked = !!t.monthly;
-            if (n) n.checked = !!t.nudge;
-        }
-        window.saveAiToggles = () => {
-            const t = {
-                weekly: !!document.getElementById('aiToggleWeekly')?.checked,
-                monthly: !!document.getElementById('aiToggleMonthly')?.checked,
-                nudge: !!document.getElementById('aiToggleNudge')?.checked,
-            };
-            localStorage.setItem(AI_TOGGLES_KEY, JSON.stringify(t));
-        };
-
-        // --- Gemini call wrapper -------------------------------------------
-        async function callGemini(prompt, opts = {}) {
-            const apiKey = localStorage.getItem('gemini_api_key');
-            if (!apiKey) return { ok: false, reason: 'no_key' };
-            const body = {
-                contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: { temperature: opts.temperature ?? 0.4, maxOutputTokens: opts.maxTokens ?? 400 },
-            };
-            try {
-                const resp = await fetch(`${GEMINI_MODEL_URL}?key=${apiKey}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
-                });
-                if (!resp.ok) return { ok: false, reason: 'http_' + resp.status };
-                const data = await resp.json();
-                const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (!text) return { ok: false, reason: 'no_text' };
-                return { ok: true, text };
-            } catch (e) {
-                console.warn('Gemini error', e);
-                return { ok: false, reason: 'network', error: e };
-            }
-        }
-
-        // Friendly translation of callGemini { reason } codes for the user.
-        function geminiReasonText(reason) {
-            if (!reason) return 'unknown';
-            if (reason === 'no_key') return 'no Gemini API key (Settings → paste key)';
-            if (reason === 'no_text') return 'Gemini returned no content';
-            if (reason === 'network') return 'network error (offline?)';
-            if (reason.startsWith('http_')) {
-                const code = reason.slice(5);
-                if (code === '429') return 'rate-limited — try again in a minute';
-                if (code === '400') return 'bad request (key or prompt invalid)';
-                if (code === '401' || code === '403') return 'auth rejected (check your key)';
-                if (code === '500' || code === '502' || code === '503') return `Gemini server error (${code}) — try again`;
-                return `Gemini HTTP ${code}`;
-            }
-            return reason;
-        }
-
-        // --- D1. Weekly retro ---------------------------------------------
-        async function maybeRunWeeklyRetro() {
-            if (!loadAiToggles().weekly) return setAiWeeklyMessage('Weekly AI retro disabled.');
-            if (!localStorage.getItem('gemini_api_key')) return setAiWeeklyMessage('Set a Gemini API key in ⚙️ App Settings to enable.');
-            if (!userId || !db) return;
-            const week = isoWeekKey(new Date());
-            try {
-                const ref = doc(db, `users/${userId}/weekly_snapshots`, week);
-                const snap = await getDoc(ref);
-                if (snap.exists() && snap.data().aiRetro?.text) {
-                    return renderAiWeeklyRetro(snap.data().aiRetro);
-                }
-                // Need the snapshot data first; if missing, ensureWeeklySnapshot creates it.
-                if (!snap.exists()) {
-                    await ensureWeeklySnapshot();
-                }
-                const sd = (await getDoc(ref)).data();
-                if (!sd) return setAiWeeklyMessage('Snapshot not yet written — try again in a moment.');
-
-                // Build context: this week + prior 4 weeks if present
-                const prevWeeks = [];
-                for (let i = 1; i <= 4; i++) {
-                    const d = new Date(Date.now() - i * 7 * 86400000);
-                    const wk = isoWeekKey(d);
-                    try {
-                        const pSnap = await getDoc(doc(db, `users/${userId}/weekly_snapshots`, wk));
-                        if (pSnap.exists()) prevWeeks.push({ isoWeek: wk, weekly: pSnap.data().weekly, drift: pSnap.data().drift });
-                    } catch {}
-                }
-
-                setAiWeeklyMessage('Generating retro…');
-                const prompt = buildWeeklyRetroPrompt(sd, prevWeeks);
-                const result = await callGemini(prompt);
-                if (!result.ok) return setAiWeeklyMessage(`AI call failed — ${geminiReasonText(result.reason)}.`);
-
-                const aiRetro = { text: result.text.trim(), generatedAt: new Date().toISOString(), model: 'gemini-2.5-flash-preview' };
-                await updateDoc(ref, { aiRetro });
-                renderAiWeeklyRetro(aiRetro);
-            } catch (e) {
-                console.warn('weekly retro failed', e);
-                setAiWeeklyMessage('Retro failed: ' + (e.code || e.message));
-            }
-        }
-
-        function buildWeeklyRetroPrompt(snapshot, prevWeeks) {
-            const lines = [];
-            lines.push(`You are Paolo's Strategic Chief of Staff. Review his weekly P2030 snapshot and produce a CFO-level retro.`);
-            lines.push('');
-            lines.push(`THIS WEEK (${snapshot.isoWeek}):`);
-            lines.push(`- Total hours: ${(snapshot.weekly?.rows || []).reduce((s,r) => s + (r.lastHours || 0), 0).toFixed(1)}h`);
-            (snapshot.weekly?.rows || []).forEach(r => {
-                lines.push(`  · ${r.goalId} (G${r.goalOrder}): ${r.lastHours}h vs prior ${r.prevHours}h (${r.pctChange === null ? '—' : r.pctChange + '%'}${r.neglected ? ', neglected' : ''})`);
-            });
-            lines.push(`- Top goal: ${snapshot.weekly?.topGoalId || 'none'}`);
-            lines.push(`- Neglected: ${(snapshot.weekly?.neglectedGoalIds || []).join(', ') || 'none'}`);
-            lines.push(`- Drift status by goal: ${(snapshot.drift || []).map(d => `${d.goalId} ${d.status} (${d.pctOfPace}%)`).join(', ')}`);
-            if (snapshot.alert) lines.push(`- ALERT: freedom ratio dropped ${snapshot.alert.dropPp}pp`);
-
-            if (prevWeeks.length > 0) {
-                lines.push('');
-                lines.push(`PRIOR WEEKS for context:`);
-                prevWeeks.forEach(w => {
-                    const total = (w.weekly?.rows || []).reduce((s,r) => s + (r.lastHours || 0), 0);
-                    lines.push(`- ${w.isoWeek}: ${total.toFixed(1)}h total, drift ${(w.drift || []).map(d => d.status).join('/')}`);
-                });
-            }
-            lines.push('');
-            lines.push(`Produce a 4-bullet markdown retro:`);
-            lines.push(`1. **Wins** — one short sentence`);
-            lines.push(`2. **Slips** — one short sentence`);
-            lines.push(`3. **Pattern noticed** — across the 5 weeks, one specific behavior pattern`);
-            lines.push(`4. **Suggested focus next week** — one concrete action`);
-            lines.push(`Keep each bullet under 25 words. No fluff.`);
-            return lines.join('\n');
-        }
-
-        function setAiWeeklyMessage(msg) {
-            const el = document.getElementById('insightsAiWeeklyContent');
-            if (el) el.innerHTML = `<p class="text-xs text-gray-400 italic">${msg}</p>`;
-        }
-        function renderAiWeeklyRetro(aiRetro) {
-            const el = document.getElementById('insightsAiWeeklyContent');
-            if (!el) return;
-            const md = (window.marked?.parse?.(aiRetro.text) || `<pre class="text-xs whitespace-pre-wrap">${aiRetro.text}</pre>`);
-            const stamp = aiRetro.generatedAt ? new Date(aiRetro.generatedAt).toLocaleString() : '';
-            el.innerHTML = `<div class="prose prose-sm text-sm text-gray-700">${md}</div><p class="text-[10px] text-gray-400 mt-2">generated ${stamp}</p>`;
-        }
-
-        window.regenAiWeeklyRetro = async () => {
-            if (!userId || !db) return;
-            try {
-                const ref = doc(db, `users/${userId}/weekly_snapshots`, isoWeekKey(new Date()));
-                // Force regen by deleting the aiRetro field, then re-running.
-                await updateDoc(ref, { aiRetro: null });
-            } catch (e) { /* doc may not exist yet — maybeRunWeeklyRetro will create */ }
-            maybeRunWeeklyRetro();
-        };
-
-        // --- D2. Monthly coaching ------------------------------------------
-        async function maybeRunMonthlyCoaching() {
-            if (!loadAiToggles().monthly) return setAiMonthlyMessage('Monthly AI coaching disabled.');
-            if (!localStorage.getItem('gemini_api_key')) return setAiMonthlyMessage('Set a Gemini API key in ⚙️ App Settings to enable.');
-            if (!userId || !db) return;
-            const now = new Date();
-            const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-            const key = ymKey(prev.getFullYear(), prev.getMonth());
-            try {
-                const ref = doc(db, `users/${userId}/monthly_coaching`, key);
-                const existing = await getDoc(ref);
-                if (existing.exists() && existing.data().text) return renderAiMonthly(existing.data());
-
-                // Build month data using the same compute as A1 — find that month
-                const months = computeMonthlyRetro();
-                const monthData = months.find(m => m.year === prev.getFullYear() && m.month === prev.getMonth());
-                if (!monthData) return setAiMonthlyMessage('No data for previous month.');
-
-                setAiMonthlyMessage('Generating coaching…');
-                const prompt = buildMonthlyCoachingPrompt(monthData, months);
-                const result = await callGemini(prompt, { maxTokens: 350 });
-                if (!result.ok) return setAiMonthlyMessage(`AI call failed — ${geminiReasonText(result.reason)}.`);
-
-                const payload = { yearMonth: key, text: result.text.trim(), generatedAt: serverTimestamp(), model: 'gemini-2.5-flash-preview' };
-                await setDoc(ref, payload);
-                renderAiMonthly({ ...payload, generatedAt: new Date().toISOString() });
-            } catch (e) {
-                console.warn('monthly coaching failed', e);
-                setAiMonthlyMessage('Coaching failed: ' + (e.code || e.message));
-            }
-        }
-
-        function buildMonthlyCoachingPrompt(monthData, allMonths) {
-            const lines = [];
-            lines.push(`You are Paolo's Strategic Chief of Staff. Coach him on PREVIOUS MONTH (${monthData.label}) against his 2030 goals.`);
-            lines.push('');
-            lines.push(`PREVIOUS MONTH (${monthData.label}):`);
-            lines.push(`- Total: ${monthData.totalHours.toFixed(1)}h across ${monthData.goalsTouched} goals, ${monthData.distinctDays} active days, longest streak ${monthData.longestStreak}d`);
-            goals.forEach(g => {
-                const h = monthData.perGoalHours[g.id] || 0;
-                const monthlyPace = getAnnualTarget(g) / 12;
-                lines.push(`  · G${g.order} ${g.title.substring(0, 35)}: ${h.toFixed(1)}h (target ${monthlyPace.toFixed(1)}h/mo)`);
-            });
-            if (monthData.freedomRatio !== null) lines.push(`- Freedom Ratio: ${monthData.freedomRatio.toFixed(1)}% (target 50%)`);
-            lines.push('');
-            lines.push(`CONTEXT — last 6 months trend (oldest → newest):`);
-            allMonths.slice(0, -1).forEach(m => {
-                lines.push(`- ${m.label}: ${m.totalHours.toFixed(0)}h, ${m.distinctDays} days active`);
-            });
-            lines.push('');
-            lines.push(`2030 GOALS:`);
-            goals.forEach(g => lines.push(`- G${g.order}: ${g.title}`));
-            lines.push('');
-            lines.push(`Produce exactly 5 sentences. No fluff, no preamble. Tie patterns to his 2030 trajectory. End with one concrete next-month focus.`);
-            return lines.join('\n');
-        }
-
-        function setAiMonthlyMessage(msg) {
-            const el = document.getElementById('insightsAiMonthlyContent');
-            if (el) el.innerHTML = `<p class="text-xs text-gray-400 italic">${msg}</p>`;
-        }
-        function renderAiMonthly(payload) {
-            const el = document.getElementById('insightsAiMonthlyContent');
-            if (!el) return;
-            const md = (window.marked?.parse?.(payload.text) || `<pre class="text-xs whitespace-pre-wrap">${payload.text}</pre>`);
-            const ymLabel = payload.yearMonth || 'last month';
-            const stamp = typeof payload.generatedAt === 'string' ? new Date(payload.generatedAt).toLocaleString() : '';
-            el.innerHTML = `<p class="text-[10px] text-fuchsia-700 font-bold uppercase mb-2">${ymLabel}</p><div class="prose prose-sm text-sm text-gray-700">${md}</div><p class="text-[10px] text-gray-400 mt-2">generated ${stamp}</p>`;
-        }
-
-        window.regenAiMonthlyCoaching = async () => {
-            if (!userId || !db) return;
-            const now = new Date();
-            const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-            const key = ymKey(prev.getFullYear(), prev.getMonth());
-            try {
-                await deleteDoc(doc(db, `users/${userId}/monthly_coaching`, key));
-            } catch {}
-            maybeRunMonthlyCoaching();
-        };
-
-        // --- D3. Goal-stuck nudge -----------------------------------------
-        const NUDGE_CACHE_KEY = 'p2030_ai_nudge_cache';
-        function loadNudgeCache() {
-            try { return JSON.parse(localStorage.getItem(NUDGE_CACHE_KEY) || '{}'); }
-            catch { return {}; }
-        }
-        function saveNudgeCache(c) { localStorage.setItem(NUDGE_CACHE_KEY, JSON.stringify(c)); }
-
-        async function maybeRunStuckNudge() {
-            if (!loadAiToggles().nudge) return;
-            if (!localStorage.getItem('gemini_api_key')) return;
-            if (!userId || !db) return;
-
-            // Find the most-stuck goal: max daysSinceLast that is > 10
-            const stuckRows = computeSprintProgress().filter(r => r.daysSinceLast !== null && r.daysSinceLast > 10);
-            if (stuckRows.length === 0) return;
-            const worst = stuckRows.sort((a,b) => b.daysSinceLast - a.daysSinceLast)[0];
-
-            // Cooldown: skip if we've shown a nudge for this goal in the last 7 days
-            const cache = loadNudgeCache();
-            const last = cache[worst.goal.id];
-            if (last) {
-                const ageDays = (Date.now() - new Date(last).getTime()) / 86400000;
-                if (ageDays < 7) return; // still cooling down
-            }
-
-            // Generate. (Cache the text too so we can show without re-calling on every open.)
-            const prompt = `Paolo's 2030 goal G${worst.goal.order} is: "${worst.goal.title}". Quarterly sprint: "${worst.goal.sprintFocus || '—'}". This goal has had no logged activity for ${worst.daysSinceLast} days. Write ONE sentence (<=25 words) that names a specific small action he can take in the next 24h to re-engage. No preamble, no encouragement clichés.`;
-            const result = await callGemini(prompt, { temperature: 0.6, maxTokens: 80 });
-            if (!result.ok) return;
-            const text = `G${worst.goal.order} ${worst.daysSinceLast}d dark — ${result.text.trim()}`;
-            cache[worst.goal.id] = new Date().toISOString();
-            cache[worst.goal.id + ':text'] = text;
-            saveNudgeCache(cache);
-            showNudge(text);
-        }
-
-        function maybeShowCachedNudge() {
-            // On every Insights open, surface the most recent non-expired cached nudge
-            // (without making any AI call).
-            const cache = loadNudgeCache();
-            const candidates = Object.keys(cache).filter(k => !k.endsWith(':text')).map(gid => ({ gid, when: new Date(cache[gid]).getTime() }));
-            if (candidates.length === 0) return;
-            const latest = candidates.sort((a,b) => b.when - a.when)[0];
-            const ageDays = (Date.now() - latest.when) / 86400000;
-            if (ageDays > 7) return;
-            const text = cache[latest.gid + ':text'];
-            if (text) showNudge(text);
-        }
-
-        function showNudge(text) {
-            const banner = document.getElementById('insightsNudgeBanner');
-            const t = document.getElementById('insightsNudgeText');
-            if (!banner || !t) return;
-            t.textContent = text;
-            banner.classList.remove('hidden');
-        }
-
-        window.dismissNudge = () => {
-            const banner = document.getElementById('insightsNudgeBanner');
-            banner?.classList.add('hidden');
-        };
-
-        // --- AI orchestrator (called from switchInsightsSubtab + open) -----
-        let aiCoachingHasRun = false;
-        window.maybeRunAiCoaching = () => {
-            // Called when user opens the Retro subtab. Run weekly + monthly there.
-            if (aiCoachingHasRun) return;
-            aiCoachingHasRun = true;
-            setAiWeeklyMessage('Checking weekly snapshot…');
-            setAiMonthlyMessage('Checking previous month…');
-            maybeRunWeeklyRetro();
-            maybeRunMonthlyCoaching();
-        };
-
-        // Reset orchestrator gate when the page goes to Tracker → Insights cycles
-        // so re-opening Insights after a regen kicks the AI flow again.
         const _origSwitchTab = window.switchTab;
         window.switchTab = (tab) => {
-            if (tab === 'insights') aiCoachingHasRun = false;
             _origSwitchTab(tab);
-            if (tab === 'insights') {
-                maybeShowCachedNudge();
-                maybeShowOnboard();
-                // Try generating a fresh nudge in the background — won't repeat
-                // within the 7-day cooldown.
-                setTimeout(() => { try { maybeRunStuckNudge(); } catch(e) { console.warn(e); } }, 1200);
-            }
+            if (tab === 'insights') maybeShowOnboard();
         };
 
         // X7: first-use onboarding for Insights
@@ -2794,6 +2487,462 @@
             // Convenience: build a Firestore-Timestamp-shaped object from ISO date
             ts: (iso) => ({ toDate: () => new Date(iso) }),
         };
+
+
+        // ================================================================
+        // === v3.1 QUICK LOG (mobile-first) ==============================
+        // ================================================================
+        // "Log" tab, the default on open:
+        //   - Rapido: one tap on a tile writes a log for the chosen day; the
+        //     toast offers −30 / +30 / Annulla on the doc just written.
+        //   - Ricorrenti: a schema (weekdays, every 1 or 2 weeks, minutes,
+        //     goal, activity) is edited inline, previewed date by date
+        //     (holidays and already-logged dates skipped) and written in
+        //     one batch that can be undone as a whole.
+        // Tiles and schemas live in users/{uid}/settings/quicklog so every
+        // device sees the same set. The defaults below are only a seed.
+
+        const QL_DEFAULT_TILES = [
+            { label: 'Pickup scuola',   goalId: 'goal1', minutes: 120 },
+            { label: 'Weekend insieme', goalId: 'goal1', minutes: 480 },
+            { label: 'Pernottamento',   goalId: 'goal1', minutes: 720 },
+            { label: 'Calcio a 5',      goalId: 'goal1', minutes: 90 },
+            { label: 'Cena insieme',    goalId: 'goal1', minutes: 120 },
+            { label: 'Compiti',         goalId: 'goal1', minutes: 60 },
+            { label: 'Giornata Axyon',  goalId: 'goal2', minutes: 480 },
+            { label: 'Turno CEP',       goalId: 'goal4', minutes: 180 },
+            { label: 'Allenamento',     goalId: 'goal5', minutes: 60 },
+            { label: 'Coaching Renzo',  goalId: 'goal5', minutes: 60 },
+        ];
+        // weekdays: 0 = Sunday … 6 = Saturday (Date.getDay()).
+        const QL_DEFAULT_RECURRING = [
+            { label: 'Giorni lavorativi Axyon', activity: 'Giornata Axyon', goalId: 'goal2', minutes: 480, weekdays: [1,2,3,4,5], every: 1, anchor: '2026-04-20', skipHolidays: true },
+            { label: 'Pickup lun + ven',        activity: 'Pickup scuola',  goalId: 'goal1', minutes: 120, weekdays: [1,5],       every: 1, anchor: '2026-04-20', skipHolidays: true },
+            { label: 'Weekend alternati',       activity: 'Weekend insieme', goalId: 'goal1', minutes: 480, weekdays: [6,0],      every: 2, anchor: '2026-04-20', skipHolidays: false },
+            { label: 'CEP lunedì',              activity: 'Turno CEP',      goalId: 'goal4', minutes: 180, weekdays: [1],         every: 1, anchor: '2026-04-20', skipHolidays: true },
+        ];
+        const QL_WEEKDAYS = [[1,'L'],[2,'M'],[3,'M'],[4,'G'],[5,'V'],[6,'S'],[0,'D']];
+        const QL_DAY_NAMES = ['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
+        const QL_MONTHS = ['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+
+        let qlSettings = { tiles: QL_DEFAULT_TILES, recurring: QL_DEFAULT_RECURRING };
+        let qlSettingsUnsub = null;
+        let qlDay = 'today';           // 'today' | 'yesterday' | 'other'
+        let qlSubtab = 'quick';        // 'quick' | 'recurring'
+        let qlToast = null;            // { ref, label, goalId, minutes, dayLabel, timer }
+        let qlRecIdx = 0;              // selected schema
+        let qlRecExcluded = new Set(); // ISO dates the user unticked
+        let qlLastBatch = null;        // { refs, n, label } for "Annulla tutto"
+
+        function escapeHtml(s) {
+            return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        function qlFmt(min) {
+            const h = Math.floor(min / 60), m = min % 60;
+            return h && m ? `${h}h ${m}m` : (h ? `${h}h` : `${m}m`);
+        }
+        function qlIso(d) { return d.toLocaleDateString('en-CA'); } // YYYY-MM-DD, local
+        function qlParseIso(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d, 12, 0, 0); }
+        function qlDayLabel(d) { return `${QL_DAY_NAMES[d.getDay()]} ${d.getDate()} ${QL_MONTHS[d.getMonth()]}`; }
+        function qlGoalLabel(goalId) {
+            const g = goals.find(x => x.id === goalId);
+            const n = goalId.replace('goal', 'G');
+            return g?.title ? `${n} · ${g.title.split(/[.(—/]/)[0].trim()}` : n;
+        }
+        function qlGoalOptions(selected) {
+            const ids = goals.length ? goals.map(g => g.id) : ['goal1','goal2','goal3','goal4','goal5'];
+            return ids.map(id => `<option value="${id}" ${id === selected ? 'selected' : ''}>${escapeHtml(qlGoalLabel(id))}</option>`).join('');
+        }
+
+        // Italian national holidays + Padova patron saint (13 Jun).
+        function qlHolidays(year) {
+            const fixed = ['01-01','01-06','04-25','05-01','06-02','06-13','08-15','11-01','12-08','12-25','12-26'];
+            const set = new Set(fixed.map(md => `${year}-${md}`));
+            // Easter Monday (anonymous Gregorian computus)
+            const a = year % 19, b = Math.floor(year / 100), c = year % 100, d = Math.floor(b / 4), e = b % 4;
+            const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+            const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+            const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+            set.add(qlIso(new Date(year, month - 1, day + 1, 12)));
+            return set;
+        }
+
+        // Dates a schema produces in [fromIso, toIso], inclusive.
+        function qlGenerateDates(schema, fromIso, toIso) {
+            const out = [];
+            if (!fromIso || !toIso || !schema.weekdays?.length) return out;
+            const from = qlParseIso(fromIso), to = qlParseIso(toIso);
+            if (to < from || (to - from) / 86400000 > 400) return out;
+            const mondayOf = (d) => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+            const anchorMonday = mondayOf(qlParseIso(schema.anchor || fromIso));
+            const holidays = new Set();
+            for (let y = from.getFullYear(); y <= to.getFullYear(); y++) qlHolidays(y).forEach(x => holidays.add(x));
+            for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
+                if (!schema.weekdays.includes(d.getDay())) continue;
+                const iso = qlIso(d);
+                if (schema.skipHolidays && holidays.has(iso)) continue;
+                if ((schema.every || 1) > 1) {
+                    const weeks = Math.round((mondayOf(d) - anchorMonday) / (7 * 86400000));
+                    if (((weeks % schema.every) + schema.every) % schema.every !== 0) continue;
+                }
+                out.push(iso);
+            }
+            return out;
+        }
+
+        // ISO dates that already hold a log with the same goal + activity.
+        function qlExistingKeys() {
+            const keys = new Set();
+            dailyLogs.forEach(l => {
+                if (l.type === 'finance' || !l.timestamp?.toDate) return;
+                keys.add(`${l.goalId}|${(l.activity || '').trim().toLowerCase()}|${qlIso(l.timestamp.toDate())}`);
+            });
+            return keys;
+        }
+
+        // --- settings doc ---------------------------------------------------
+        function qlAttachSettings() {
+            if (qlSettingsUnsub) qlSettingsUnsub();
+            qlSettingsUnsub = onSnapshot(doc(db, `users/${userId}/settings`, 'quicklog'), (snap) => {
+                const d = snap.exists() ? snap.data() : {};
+                qlSettings = {
+                    tiles: Array.isArray(d.tiles) && d.tiles.length ? d.tiles : QL_DEFAULT_TILES,
+                    recurring: Array.isArray(d.recurring) && d.recurring.length ? d.recurring : QL_DEFAULT_RECURRING,
+                };
+                if (qlRecIdx >= qlSettings.recurring.length) qlRecIdx = 0;
+                renderQuickLog();
+            }, (err) => console.warn('quicklog settings listener failed', err));
+        }
+        async function qlSaveSettings(patch) {
+            await setDoc(doc(db, `users/${userId}/settings`, 'quicklog'), patch, { merge: true });
+        }
+
+        // --- selected day -----------------------------------------------------
+        function qlSelectedDate() {
+            const now = new Date();
+            if (qlDay === 'yesterday') { const d = new Date(now); d.setDate(d.getDate() - 1); return d; }
+            if (qlDay === 'other') {
+                const v = document.getElementById('qlOtherDate')?.value;
+                if (v) { const d = qlParseIso(v); d.setHours(now.getHours(), now.getMinutes(), now.getSeconds()); return d; }
+            }
+            return now;
+        }
+        window.qlPickDay = (day) => {
+            qlDay = day;
+            const input = document.getElementById('qlOtherDate');
+            if (day === 'other' && input) {
+                if (!input.value) { const d = new Date(); d.setDate(d.getDate() - 2); input.value = qlIso(d); }
+                input.classList.remove('hidden');
+                try { input.showPicker?.(); } catch {}
+            } else if (input) input.classList.add('hidden');
+            renderQlDayChips();
+        };
+        function renderQlDayChips() {
+            const on = 'bg-blue-600 text-white border-blue-600', off = 'bg-white text-slate-700 border-slate-300';
+            [['today','qlDayToday'],['yesterday','qlDayYesterday'],['other','qlDayOther']].forEach(([k, id]) => {
+                const b = document.getElementById(id);
+                if (!b) return;
+                b.className = `h-11 px-4 rounded-full border text-sm font-bold transition ${qlDay === k ? on : off}`;
+                b.setAttribute('aria-pressed', qlDay === k ? 'true' : 'false');
+            });
+        }
+
+        // --- one-tap log ------------------------------------------------------
+        window.qlTapTile = async (idx) => {
+            const t = qlSettings.tiles[idx];
+            if (!t || !userId) return;
+            const date = qlSelectedDate();
+            const path = `users/${userId}/daily_logs`;
+            try {
+                const res = await addDocWithOfflineQueue(collection(db, path), path, {
+                    type: 'activity', activity: t.label, goalId: t.goalId,
+                    duration: t.minutes, timestamp: Timestamp.fromDate(date),
+                });
+                qlShowToast({ ref: res?.offline ? null : res, label: t.label, goalId: t.goalId, minutes: t.minutes, dayLabel: qlDay === 'today' ? 'oggi' : qlDayLabel(date) });
+            } catch (e) { console.error(e); showMessage('error', 'Log non riuscito.'); }
+        };
+        function qlShowToast(t) {
+            if (qlToast?.timer) clearTimeout(qlToast.timer);
+            qlToast = t;
+            renderQlToast();
+        }
+        function renderQlToast() {
+            const el = document.getElementById('qlToast');
+            if (!el) return;
+            if (!qlToast) { el.classList.add('hidden'); return; }
+            document.getElementById('qlToastText').textContent =
+                `${qlToast.label} · ${qlFmt(qlToast.minutes)} · ${qlToast.dayLabel}${qlToast.ref ? '' : ' (in coda, offline)'}`;
+            document.getElementById('qlToastActions').classList.toggle('hidden', !qlToast.ref);
+            el.classList.remove('hidden');
+            if (qlToast.timer) clearTimeout(qlToast.timer);
+            qlToast.timer = setTimeout(() => { qlToast = null; renderQlToast(); }, 7000);
+        }
+        window.qlToastAdjust = async (delta) => {
+            if (!qlToast?.ref) return;
+            const minutes = Math.max(15, qlToast.minutes + delta);
+            try {
+                await updateDoc(qlToast.ref, { duration: minutes });
+                qlToast.minutes = minutes;
+                renderQlToast();
+            } catch (e) { console.error(e); showMessage('error', 'Modifica non riuscita.'); }
+        };
+        window.qlToastUndo = async () => {
+            if (!qlToast?.ref) return;
+            try {
+                await deleteDoc(qlToast.ref);
+                clearTimeout(qlToast.timer);
+                qlToast = null;
+                renderQlToast();
+            } catch (e) { console.error(e); showMessage('error', 'Annullamento non riuscito.'); }
+        };
+
+        // --- tile editor ------------------------------------------------------
+        let qlEditingTiles = null;
+        window.qlToggleTileEditor = () => {
+            qlEditingTiles = qlEditingTiles ? null : qlSettings.tiles.map(t => ({ ...t }));
+            renderQuickLog();
+        };
+        function qlReadTileEditor() {
+            document.querySelectorAll('#qlTileEditorRows [data-row]').forEach(row => {
+                const i = Number(row.dataset.row);
+                qlEditingTiles[i] = {
+                    label: row.querySelector('[data-f=label]').value.trim(),
+                    goalId: row.querySelector('[data-f=goal]').value,
+                    minutes: parseInt(row.querySelector('[data-f=min]').value) || 0,
+                };
+            });
+        }
+        window.qlTileAdd = () => { qlReadTileEditor(); qlEditingTiles.push({ label: '', goalId: 'goal1', minutes: 60 }); renderQuickLog(); };
+        window.qlTileRemove = (i) => { qlReadTileEditor(); qlEditingTiles.splice(i, 1); renderQuickLog(); };
+        window.qlTileSave = async () => {
+            qlReadTileEditor();
+            const tiles = qlEditingTiles.filter(t => t.label && t.minutes > 0);
+            try {
+                await qlSaveSettings({ tiles });
+                qlEditingTiles = null;
+                showMessage('success', 'Riquadri salvati');
+            } catch (e) { console.error(e); showMessage('error', 'Salvataggio non riuscito.'); }
+        };
+
+        // --- recurring --------------------------------------------------------
+        function qlRecForm() {
+            const g = (id) => document.getElementById(id);
+            const weekdays = Array.from(document.querySelectorAll('#qlRecWeekdays input:checked')).map(x => Number(x.value));
+            return {
+                label: g('qlRecLabel').value.trim(),
+                activity: g('qlRecActivity').value.trim(),
+                goalId: g('qlRecGoal').value,
+                minutes: parseInt(g('qlRecMinutes').value) || 0,
+                weekdays,
+                every: Number(g('qlRecEvery').value) || 1,
+                anchor: g('qlRecAnchor').value || qlIso(new Date()),
+                skipHolidays: g('qlRecHolidays').checked,
+            };
+        }
+        function qlFillRecForm(s) {
+            const g = (id) => document.getElementById(id);
+            g('qlRecLabel').value = s.label || '';
+            g('qlRecActivity').value = s.activity || '';
+            g('qlRecGoal').innerHTML = qlGoalOptions(s.goalId);
+            g('qlRecMinutes').value = s.minutes || '';
+            g('qlRecEvery').value = String(s.every || 1);
+            g('qlRecAnchor').value = s.anchor || '';
+            g('qlRecHolidays').checked = !!s.skipHolidays;
+            g('qlRecWeekdays').innerHTML = QL_WEEKDAYS.map(([v, l]) => `
+                <label class="flex-1">
+                    <input type="checkbox" value="${v}" class="peer sr-only" ${s.weekdays?.includes(v) ? 'checked' : ''} onchange="qlRecChanged()">
+                    <span class="flex h-11 items-center justify-center rounded-lg border border-slate-300 text-sm font-bold text-slate-600 peer-checked:bg-blue-600 peer-checked:border-blue-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400">${l}</span>
+                </label>`).join('');
+            g('qlRecAnchorRow').classList.toggle('hidden', (s.every || 1) === 1);
+        }
+        window.qlRecPick = (i) => {
+            qlRecIdx = i;
+            qlRecExcluded = new Set();
+            qlLastBatch = null;
+            qlFillRecForm(qlSettings.recurring[i]);
+            renderQlRecPresets();
+            renderQlRecPreview();
+        };
+        window.qlRecChanged = () => {
+            document.getElementById('qlRecAnchorRow').classList.toggle('hidden', document.getElementById('qlRecEvery').value === '1');
+            renderQlRecPreview();
+        };
+        window.qlRecToggleDate = (iso) => {
+            if (qlRecExcluded.has(iso)) qlRecExcluded.delete(iso); else qlRecExcluded.add(iso);
+            renderQlRecPreview();
+        };
+        window.qlRecSaveSchema = async (asNew) => {
+            const s = qlRecForm();
+            if (!s.label || !s.activity || !s.minutes || !s.weekdays.length) return showMessage('warning', 'Compila nome, attività, durata e almeno un giorno.');
+            const list = qlSettings.recurring.map(x => ({ ...x }));
+            if (asNew) list.push(s); else list[qlRecIdx] = s;
+            try {
+                await qlSaveSettings({ recurring: list });
+                if (asNew) qlRecIdx = list.length - 1;
+                showMessage('success', asNew ? 'Nuovo schema salvato' : 'Schema aggiornato');
+            } catch (e) { console.error(e); showMessage('error', 'Salvataggio non riuscito.'); }
+        };
+        window.qlRecDeleteSchema = async () => {
+            if (qlSettings.recurring.length <= 1) return;
+            if (!confirm(`Eliminare lo schema "${qlSettings.recurring[qlRecIdx].label}"? I log già scritti restano.`)) return;
+            const list = qlSettings.recurring.filter((_, i) => i !== qlRecIdx);
+            qlRecIdx = 0;
+            try { await qlSaveSettings({ recurring: list }); } catch (e) { console.error(e); showMessage('error', 'Eliminazione non riuscita.'); }
+        };
+        function qlRecPlan() {
+            const s = qlRecForm();
+            const from = document.getElementById('qlRecFrom').value, to = document.getElementById('qlRecTo').value;
+            const existing = qlExistingKeys();
+            const act = s.activity.toLowerCase();
+            const rows = qlGenerateDates(s, from, to).map(iso => {
+                const dup = existing.has(`${s.goalId}|${act}|${iso}`);
+                return { iso, dup, on: !dup && !qlRecExcluded.has(iso) };
+            });
+            return { s, rows, n: rows.filter(r => r.on).length };
+        }
+        function renderQlRecPresets() {
+            const el = document.getElementById('qlRecPresets');
+            if (!el) return;
+            el.innerHTML = qlSettings.recurring.map((s, i) => `
+                <button type="button" onclick="qlRecPick(${i})" aria-pressed="${i === qlRecIdx}"
+                    class="h-11 px-4 rounded-full border text-sm font-bold transition ${i === qlRecIdx ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300'}">${escapeHtml(s.label)}</button>`).join('');
+        }
+        function renderQlRecPreview() {
+            const list = document.getElementById('qlRecPreview');
+            if (!list) return;
+            const done = document.getElementById('qlRecDone');
+            if (qlLastBatch) {
+                list.parentElement.classList.add('hidden');
+                done.classList.remove('hidden');
+                document.getElementById('qlRecDoneText').textContent = `${qlLastBatch.n} voci registrate · ${qlLastBatch.label}`;
+                return;
+            }
+            list.parentElement.classList.remove('hidden');
+            done.classList.add('hidden');
+            const { s, rows, n } = qlRecPlan();
+            const dups = rows.filter(r => r.dup).length;
+            list.innerHTML = rows.length ? rows.map(r => {
+                const d = qlParseIso(r.iso);
+                if (r.dup) return `<div class="flex items-center gap-3 min-h-11 px-3 rounded-lg bg-slate-100 text-sm text-slate-500"><span class="w-5"></span><span class="flex-1">${qlDayLabel(d)}</span><span class="text-xs">già presente</span></div>`;
+                return `<button type="button" onclick="qlRecToggleDate('${r.iso}')" aria-pressed="${r.on}" class="flex w-full items-center gap-3 min-h-11 px-3 rounded-lg border text-sm text-left ${r.on ? 'bg-white border-slate-200 text-slate-800' : 'bg-slate-100 border-slate-200 text-slate-500 line-through'}">
+                    <span class="flex h-5 w-5 items-center justify-center rounded border ${r.on ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-400'} text-xs" aria-hidden="true">${r.on ? '✓' : ''}</span>
+                    <span class="flex-1">${qlDayLabel(d)}</span><span class="font-mono text-xs">${qlFmt(s.minutes)}</span></button>`;
+            }).join('') : '<p class="text-sm text-slate-500">Nessuna data nel periodo scelto.</p>';
+            document.getElementById('qlRecSummary').textContent =
+                `${rows.length} date nel periodo${dups ? ` · ${dups} già presenti, saltate` : ''}${qlRecExcluded.size ? ` · ${qlRecExcluded.size} escluse a mano` : ''}`;
+            const btn = document.getElementById('qlRecCommit');
+            btn.textContent = `Registra ${n} voci · ${qlFmt(n * s.minutes)}`;
+            btn.disabled = n === 0 || !s.activity || !s.minutes;
+        }
+        window.qlRecCommit = async () => {
+            const { s, rows } = qlRecPlan();
+            const todo = rows.filter(r => r.on);
+            if (!todo.length || !s.activity || !s.minutes) return;
+            if (!navigator.onLine) return showMessage('warning', 'Serve la connessione per un carico ricorrente.');
+            if (!confirm(`Registrare ${todo.length} voci "${s.activity}" (${qlFmt(s.minutes)} ciascuna)?`)) return;
+            const btn = document.getElementById('qlRecCommit');
+            btn.disabled = true;
+            const col = collection(db, `users/${userId}/daily_logs`);
+            const refs = [];
+            try {
+                // One batch per 400 writes, committed one after the other.
+                for (let i = 0; i < todo.length; i += 400) {
+                    const batch = writeBatch(db);
+                    todo.slice(i, i + 400).forEach(r => {
+                        const ref = doc(col);
+                        batch.set(ref, { type: 'activity', activity: s.activity, goalId: s.goalId, duration: s.minutes, timestamp: Timestamp.fromDate(qlParseIso(r.iso)) });
+                        refs.push(ref);
+                    });
+                    await batch.commit();
+                }
+                qlLastBatch = { refs, n: refs.length, label: `${s.activity} · ${qlFmt(refs.length * s.minutes)}` };
+                qlRecExcluded = new Set();
+                renderQlRecPreview();
+            } catch (e) {
+                console.error(e);
+                showMessage('error', `Carico interrotto: ${refs.length ? 'alcune voci potrebbero essere state scritte, controlla lo storico.' : 'nessuna voce scritta.'}`, false);
+                btn.disabled = false;
+            }
+        };
+        window.qlRecUndo = async () => {
+            if (!qlLastBatch) return;
+            if (!confirm(`Cancellare le ${qlLastBatch.n} voci appena registrate?`)) return;
+            try {
+                const refs = qlLastBatch.refs;
+                for (let i = 0; i < refs.length; i += 400) {
+                    const batch = writeBatch(db);
+                    refs.slice(i, i + 400).forEach(ref => batch.delete(ref));
+                    await batch.commit();
+                }
+                qlLastBatch = null;
+                renderQlRecPreview();
+                showMessage('success', 'Carico annullato');
+            } catch (e) { console.error(e); showMessage('error', 'Annullamento non riuscito.'); }
+        };
+        window.qlRecAgain = () => { qlLastBatch = null; renderQlRecPreview(); };
+
+        window.qlSwitchSub = (sub) => {
+            qlSubtab = sub;
+            document.getElementById('qlSubQuick').classList.toggle('hidden', sub !== 'quick');
+            document.getElementById('qlSubRecurring').classList.toggle('hidden', sub !== 'recurring');
+            [['quick','qlSubQuickBtn'],['recurring','qlSubRecurringBtn']].forEach(([k, id]) => {
+                const b = document.getElementById(id);
+                b.className = `flex-1 h-11 rounded-lg text-sm font-bold transition ${k === sub ? 'bg-white text-blue-700 shadow' : 'text-white hover:bg-white/20'}`;
+                b.setAttribute('aria-selected', k === sub ? 'true' : 'false');
+            });
+            if (sub === 'recurring') {
+                const from = document.getElementById('qlRecFrom'), to = document.getElementById('qlRecTo');
+                if (!to.value) to.value = qlIso(new Date());
+                if (!from.value) { const d = new Date(); d.setDate(1); from.value = qlIso(d); }
+                qlFillRecForm(qlSettings.recurring[qlRecIdx]);
+                renderQlRecPresets();
+                renderQlRecPreview();
+            }
+        };
+
+        // --- render -------------------------------------------------------
+        function renderQuickLog() {
+            if (!document.getElementById('quickView')) return;
+            // Filippo this week (Mon–Sun) vs weekly target
+            const now = new Date();
+            const monday = new Date(now); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+            const weekMin = dailyLogs.reduce((sum, l) => (l.type !== 'finance' && l.goalId === 'goal1' && l.timestamp?.toDate && l.timestamp.toDate() >= monday) ? sum + (Number(l.duration) || 0) : sum, 0);
+            const targetH = goals.find(g => g.id === 'goal1')?.weeklyTargetHours || 17;
+            document.getElementById('qlWeekLabel').textContent = `${qlFmt(weekMin)} / ${targetH}h`;
+            document.getElementById('qlWeekBar').style.width = `${Math.min(100, Math.round(weekMin / (targetH * 60) * 100))}%`;
+
+            const tileBtn = (t, i, big) => big
+                ? `<button type="button" onclick="qlTapTile(${i})" class="min-h-[84px] p-3 rounded-xl border border-slate-200 bg-white text-left flex flex-col justify-between gap-1 active:scale-95 transition shadow-sm">
+                     <span class="text-base font-bold leading-tight text-slate-800">${escapeHtml(t.label)}</span>
+                     <span class="text-xs font-mono text-slate-500">${qlFmt(t.minutes)}</span></button>`
+                : `<button type="button" onclick="qlTapTile(${i})" class="min-h-[52px] px-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between active:scale-95 transition shadow-sm">
+                     <span class="flex flex-col items-start"><span class="text-sm font-bold text-slate-800">${escapeHtml(t.label)}</span><span class="text-xs text-slate-500">${escapeHtml(qlGoalLabel(t.goalId))}</span></span>
+                     <span class="text-xs font-mono text-slate-500">${qlFmt(t.minutes)}</span></button>`;
+            const indexed = qlSettings.tiles.map((t, i) => ({ t, i }));
+            document.getElementById('qlFilippoTiles').innerHTML = indexed.filter(x => x.t.goalId === 'goal1').map(x => tileBtn(x.t, x.i, true)).join('');
+            document.getElementById('qlOtherTiles').innerHTML = indexed.filter(x => x.t.goalId !== 'goal1').map(x => tileBtn(x.t, x.i, false)).join('');
+
+            const editor = document.getElementById('qlTileEditor');
+            editor.classList.toggle('hidden', !qlEditingTiles);
+            if (qlEditingTiles) {
+                document.getElementById('qlTileEditorRows').innerHTML = qlEditingTiles.map((t, i) => `
+                    <div data-row="${i}" class="grid grid-cols-[1fr_auto] gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200">
+                        <input data-f="label" aria-label="Nome riquadro" value="${escapeHtml(t.label)}" placeholder="Nome (diventa il testo del log)" class="col-span-2 h-11 px-3 border border-slate-300 rounded text-sm">
+                        <select data-f="goal" aria-label="Obiettivo" class="h-11 px-2 border border-slate-300 rounded text-sm bg-white">${qlGoalOptions(t.goalId)}</select>
+                        <span class="flex items-center gap-2">
+                            <input data-f="min" type="number" inputmode="numeric" min="5" step="5" aria-label="Minuti" value="${t.minutes}" class="w-20 h-11 px-2 border border-slate-300 rounded text-sm">
+                            <button type="button" onclick="qlTileRemove(${i})" aria-label="Rimuovi riquadro" class="h-11 w-11 rounded border border-slate-300 text-slate-500">&times;</button>
+                        </span>
+                    </div>`).join('');
+            }
+            renderQlDayChips();
+            if (qlSubtab === 'recurring' && !document.getElementById('qlSubRecurring').classList.contains('hidden')) {
+                renderQlRecPresets();
+                renderQlRecPreview();
+            }
+        }
+
+        // === END v3.1 QUICK LOG ===========================================
 
 
         // --- DATA MANAGEMENT: EXPORT & IMPORT ---
@@ -3081,7 +3230,6 @@
 
             // v3: warm-boot from IDB, register service worker, then Firebase
             (async () => {
-                try { applyAiTogglesToUI(); } catch (e) { console.warn('ai toggles ui skipped', e); }
                 try { await warmBootFromIDB(); } catch (e) { console.warn('warm-boot skipped', e); }
                 try { await updateQueueBadge(); } catch (e) { console.warn('queue badge skipped', e); }
                 initFirebase();
@@ -3240,12 +3388,152 @@
 
             <!-- TAB NAV (v2) -->
             <nav id="tabNav" class="flex gap-2 mb-4 bg-white/30 rounded-xl p-1 backdrop-blur-sm" role="tablist" aria-label="Main tabs">
-                <button id="tabTrackerBtn" onclick="switchTab('tracker')" role="tab" aria-selected="true" aria-controls="trackerView" class="flex-1 py-2 px-3 rounded-lg text-sm font-bold transition bg-white text-blue-700 shadow">Tracker</button>
+                <button id="tabLogBtn" onclick="switchTab('log')" role="tab" aria-selected="true" aria-controls="quickView" class="flex-1 py-2 px-3 rounded-lg text-sm font-bold transition bg-white text-blue-700 shadow">Log</button>
+                <button id="tabTrackerBtn" onclick="switchTab('tracker')" role="tab" aria-selected="false" aria-controls="trackerView" class="flex-1 py-2 px-3 rounded-lg text-sm font-bold transition text-white hover:bg-white/20">Tracker</button>
                 <button id="tabInsightsBtn" onclick="switchTab('insights')" role="tab" aria-selected="false" aria-controls="insightsView" class="flex-1 py-2 px-3 rounded-lg text-sm font-bold transition text-white hover:bg-white/20">Insights</button>
             </nav>
 
+            <!-- QUICK LOG VIEW (v3.1, default) -->
+            <div id="quickView" class="space-y-4">
+
+                <!-- Filippo this week -->
+                <section class="bg-white card p-4">
+                    <div class="flex justify-between items-baseline text-sm mb-2">
+                        <span class="font-bold text-slate-700">Filippo · questa settimana</span>
+                        <span id="qlWeekLabel" class="font-mono text-slate-700">—</span>
+                    </div>
+                    <div class="h-2 rounded-full bg-slate-200 overflow-hidden">
+                        <div id="qlWeekBar" class="h-full rounded-full bg-blue-600 transition-all" style="width:0%"></div>
+                    </div>
+                </section>
+
+                <nav class="flex gap-1 bg-white/30 rounded-xl p-1 backdrop-blur-sm" role="tablist" aria-label="Tipo di log">
+                    <button id="qlSubQuickBtn" onclick="qlSwitchSub('quick')" role="tab" aria-selected="true" aria-controls="qlSubQuick" class="flex-1 h-11 rounded-lg text-sm font-bold transition bg-white text-blue-700 shadow">Rapido</button>
+                    <button id="qlSubRecurringBtn" onclick="qlSwitchSub('recurring')" role="tab" aria-selected="false" aria-controls="qlSubRecurring" class="flex-1 h-11 rounded-lg text-sm font-bold transition text-white hover:bg-white/20">Ricorrenti</button>
+                </nav>
+
+                <!-- Rapido -->
+                <div id="qlSubQuick" class="space-y-4">
+                    <section class="bg-white card p-4 space-y-4">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button id="qlDayToday" type="button" onclick="qlPickDay('today')">Oggi</button>
+                            <button id="qlDayYesterday" type="button" onclick="qlPickDay('yesterday')">Ieri</button>
+                            <button id="qlDayOther" type="button" onclick="qlPickDay('other')">Altro giorno</button>
+                            <input id="qlOtherDate" type="date" aria-label="Giorno del log" class="hidden h-11 px-3 border border-slate-300 rounded-lg text-sm">
+                        </div>
+
+                        <div>
+                            <h2 class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">Filippo · un tocco = registrato</h2>
+                            <div id="qlFilippoTiles" class="grid grid-cols-2 gap-2"></div>
+                        </div>
+
+                        <div>
+                            <h2 class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">Altri obiettivi</h2>
+                            <div id="qlOtherTiles" class="flex flex-col gap-2"></div>
+                        </div>
+
+                        <button type="button" onclick="qlToggleTileEditor()" class="text-xs font-bold text-blue-700 underline">Modifica riquadri</button>
+
+                        <div id="qlTileEditor" class="hidden space-y-2 pt-2 border-t border-slate-100">
+                            <p class="text-xs text-slate-500">Il nome diventa il testo del log. I riquadri di G1 compaiono nella griglia di Filippo.</p>
+                            <div id="qlTileEditorRows" class="space-y-2"></div>
+                            <div class="flex gap-2">
+                                <button type="button" onclick="qlTileAdd()" class="flex-1 h-11 rounded-lg border border-slate-300 text-sm font-bold text-slate-700">+ Aggiungi</button>
+                                <button type="button" onclick="qlTileSave()" class="flex-1 h-11 rounded-lg bg-blue-600 text-white text-sm font-bold">Salva</button>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Ricorrenti -->
+                <div id="qlSubRecurring" class="space-y-4 hidden">
+                    <section class="bg-white card p-4 space-y-4">
+                        <div>
+                            <h2 class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">1 · Schema</h2>
+                            <div id="qlRecPresets" class="flex flex-wrap gap-2"></div>
+                        </div>
+
+                        <div class="space-y-3">
+                            <h2 class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">2 · Modifica prima di registrare</h2>
+                            <label class="block text-xs font-bold text-slate-600">Nome schema
+                                <input id="qlRecLabel" class="mt-1 w-full h-11 px-3 border border-slate-300 rounded-lg text-sm font-normal">
+                            </label>
+                            <label class="block text-xs font-bold text-slate-600">Testo del log
+                                <input id="qlRecActivity" oninput="qlRecChanged()" class="mt-1 w-full h-11 px-3 border border-slate-300 rounded-lg text-sm font-normal">
+                            </label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="block text-xs font-bold text-slate-600">Obiettivo
+                                    <select id="qlRecGoal" onchange="qlRecChanged()" class="mt-1 w-full h-11 px-2 border border-slate-300 rounded-lg text-sm font-normal bg-white"></select>
+                                </label>
+                                <label class="block text-xs font-bold text-slate-600">Minuti per voce
+                                    <input id="qlRecMinutes" type="number" inputmode="numeric" min="5" step="5" oninput="qlRecChanged()" class="mt-1 w-full h-11 px-3 border border-slate-300 rounded-lg text-sm font-normal">
+                                </label>
+                            </div>
+                            <fieldset>
+                                <legend class="text-xs font-bold text-slate-600 mb-1">Giorni</legend>
+                                <div id="qlRecWeekdays" class="flex gap-1"></div>
+                            </fieldset>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="block text-xs font-bold text-slate-600">Frequenza
+                                    <select id="qlRecEvery" onchange="qlRecChanged()" class="mt-1 w-full h-11 px-2 border border-slate-300 rounded-lg text-sm font-normal bg-white">
+                                        <option value="1">Ogni settimana</option>
+                                        <option value="2">Ogni 2 settimane</option>
+                                    </select>
+                                </label>
+                                <label id="qlRecAnchorRow" class="block text-xs font-bold text-slate-600">Una settimana "sì"
+                                    <input id="qlRecAnchor" type="date" onchange="qlRecChanged()" class="mt-1 w-full h-11 px-2 border border-slate-300 rounded-lg text-sm font-normal">
+                                </label>
+                            </div>
+                            <label class="flex items-center gap-2 text-sm text-slate-700">
+                                <input id="qlRecHolidays" type="checkbox" onchange="qlRecChanged()" class="h-5 w-5"> Salta festivi (nazionali + 13 giugno)
+                            </label>
+                            <div class="flex gap-2">
+                                <button type="button" onclick="qlRecSaveSchema(false)" class="flex-1 h-11 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">Salva schema</button>
+                                <button type="button" onclick="qlRecSaveSchema(true)" class="flex-1 h-11 rounded-lg border border-slate-300 text-xs font-bold text-slate-700">Salva come nuovo</button>
+                                <button type="button" onclick="qlRecDeleteSchema()" aria-label="Elimina schema" class="h-11 px-3 rounded-lg border border-slate-300 text-xs font-bold text-red-700">Elimina</button>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            <h2 class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">3 · Periodo e anteprima</h2>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="block text-xs font-bold text-slate-600">Dal
+                                    <input id="qlRecFrom" type="date" onchange="qlRecChanged()" class="mt-1 w-full h-11 px-2 border border-slate-300 rounded-lg text-sm font-normal">
+                                </label>
+                                <label class="block text-xs font-bold text-slate-600">Al
+                                    <input id="qlRecTo" type="date" onchange="qlRecChanged()" class="mt-1 w-full h-11 px-2 border border-slate-300 rounded-lg text-sm font-normal">
+                                </label>
+                            </div>
+                            <div>
+                                <p id="qlRecSummary" class="text-xs text-slate-500 mb-2"></p>
+                                <p class="text-xs text-slate-500 mb-2">Tocca una data per escluderla. Le date con lo stesso log già presente vengono saltate.</p>
+                                <div id="qlRecPreview" class="space-y-1 max-h-[50vh] overflow-y-auto"></div>
+                                <button id="qlRecCommit" type="button" onclick="qlRecCommit()" class="mt-3 w-full h-12 rounded-xl bg-blue-600 text-white font-bold disabled:opacity-40">Registra</button>
+                            </div>
+                            <div id="qlRecDone" class="hidden text-center space-y-3 py-4">
+                                <p id="qlRecDoneText" class="text-base font-bold text-slate-800"></p>
+                                <div class="flex gap-2">
+                                    <button type="button" onclick="qlRecUndo()" class="flex-1 h-11 rounded-lg border border-slate-300 text-sm font-bold text-slate-700">Annulla tutto</button>
+                                    <button type="button" onclick="qlRecAgain()" class="flex-1 h-11 rounded-lg bg-blue-600 text-white text-sm font-bold">Altro carico</button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- One-tap toast -->
+                <div id="qlToast" class="hidden fixed left-3 right-3 bottom-6 z-40 mx-auto max-w-lg bg-slate-900 text-white rounded-xl shadow-2xl p-3 flex items-center gap-2" role="status" aria-live="polite">
+                    <span id="qlToastText" class="flex-1 text-sm leading-snug"></span>
+                    <span id="qlToastActions" class="flex gap-1">
+                        <button type="button" onclick="qlToastAdjust(-30)" aria-label="Meno 30 minuti" class="h-10 min-w-[44px] rounded-lg border border-slate-500 text-xs">−30</button>
+                        <button type="button" onclick="qlToastAdjust(30)" aria-label="Più 30 minuti" class="h-10 min-w-[44px] rounded-lg border border-slate-500 text-xs">+30</button>
+                        <button type="button" onclick="qlToastUndo()" class="h-10 px-3 rounded-lg bg-white text-slate-900 text-xs font-bold">Annulla</button>
+                    </span>
+                </div>
+            </div><!-- /#quickView -->
+
             <!-- TRACKER VIEW (v1 content, unchanged) -->
-            <div id="trackerView" class="space-y-6">
+            <div id="trackerView" class="space-y-6 hidden">
 
             <!-- SECTION 1: QUICK LOGGING -->
             <section class="bg-white card p-5 relative">
@@ -3456,13 +3744,6 @@
                     <span id="insightsAlertText"></span>
                 </div>
 
-                <!-- AI nudge banner (D3) -->
-                <div id="insightsNudgeBanner" class="hidden bg-amber-50 border border-amber-200 card p-3 text-sm text-amber-900 flex items-start gap-2">
-                    <span class="text-lg leading-none">💡</span>
-                    <span id="insightsNudgeText" class="flex-1"></span>
-                    <button onclick="dismissNudge()" class="text-amber-700 hover:text-amber-900 font-bold text-lg leading-none" aria-label="Dismiss nudge">&times;</button>
-                </div>
-
                 <!-- First-use onboarding (X7) -->
                 <div id="insightsOnboardCard" class="hidden bg-white card p-4 text-sm border-l-4 border-slate-400">
                     <div class="flex items-start gap-2">
@@ -3471,7 +3752,7 @@
                             <p class="font-bold text-gray-700 mb-1">Welcome to Insights</p>
                             <p class="text-xs text-gray-600 leading-snug">Four sub-tabs:
                                 <span class="font-bold">Now</span> = this week + drift,
-                                <span class="font-bold">Retro</span> = monthly review + AI coaching,
+                                <span class="font-bold">Retro</span> = monthly review,
                                 <span class="font-bold">Patterns</span> = goal correlations + day-of-week,
                                 <span class="font-bold">2030</span> = trajectory projection.
                                 Hit <span class="font-mono bg-slate-100 px-1 rounded">⌘K</span> from anywhere to jump back to logging.</p>
@@ -3532,30 +3813,6 @@
                 <!-- ===== Subtab: Retro ===== -->
                 <div id="insightsSubRetro" class="space-y-4 hidden">
 
-                    <!-- AI weekly retro (D1) -->
-                    <section class="bg-white card p-5 border-l-4 border-purple-400">
-                        <div class="flex justify-between items-start mb-2">
-                            <h2 class="text-lg font-bold text-gray-700">🤖 AI Weekly Retro</h2>
-                            <button onclick="regenAiWeeklyRetro()" id="aiWeeklyRegenBtn" class="text-[10px] text-purple-600 font-bold hover:underline">Regenerate</button>
-                        </div>
-                        <p class="text-[10px] text-gray-400 uppercase mb-3">Cached per ISO week — 1 Gemini call/week</p>
-                        <div id="insightsAiWeeklyContent">
-                            <p class="text-xs text-gray-400 italic">Open the Insights tab with a Gemini key set to enable.</p>
-                        </div>
-                    </section>
-
-                    <!-- AI monthly coaching (D2) -->
-                    <section class="bg-white card p-5 border-l-4 border-fuchsia-400">
-                        <div class="flex justify-between items-start mb-2">
-                            <h2 class="text-lg font-bold text-gray-700">🧭 AI Monthly Coaching</h2>
-                            <button onclick="regenAiMonthlyCoaching()" id="aiMonthlyRegenBtn" class="text-[10px] text-fuchsia-600 font-bold hover:underline">Regenerate</button>
-                        </div>
-                        <p class="text-[10px] text-gray-400 uppercase mb-3">Last month's pattern, ties to 2030 trajectory — cached per month</p>
-                        <div id="insightsAiMonthlyContent">
-                            <p class="text-xs text-gray-400 italic">Loads automatically at the start of a new month.</p>
-                        </div>
-                    </section>
-
                     <!-- Monthly Retro card (A1) -->
                     <section class="bg-white card p-5 border-l-4 border-indigo-500">
                         <h2 class="text-lg font-bold text-gray-700 mb-3">🗓️ Monthly Retro</h2>
@@ -3603,26 +3860,6 @@
                     </section>
 
                 </div>
-
-                <!-- AI Settings (D4) — collapsible, cross-cutting -->
-                <details class="bg-white/90 card p-4 text-sm">
-                    <summary class="font-bold text-gray-600 text-sm cursor-pointer select-none">⚙️ AI Coaching Settings</summary>
-                    <div class="mt-3 space-y-2 text-xs">
-                        <label class="flex items-center justify-between cursor-pointer">
-                            <span>Weekly AI retro (Gemini, 1 call/week)</span>
-                            <input type="checkbox" id="aiToggleWeekly" onchange="saveAiToggles()" class="ml-2">
-                        </label>
-                        <label class="flex items-center justify-between cursor-pointer">
-                            <span>Monthly AI coaching (Gemini, 1 call/month)</span>
-                            <input type="checkbox" id="aiToggleMonthly" onchange="saveAiToggles()" class="ml-2">
-                        </label>
-                        <label class="flex items-center justify-between cursor-pointer">
-                            <span>Goal-stuck nudges (>10d dark, 7d cooldown)</span>
-                            <input type="checkbox" id="aiToggleNudge" onchange="saveAiToggles()" class="ml-2">
-                        </label>
-                        <p class="text-[10px] text-gray-400 mt-2">All AI calls use the Gemini key from <span class="font-mono">⚙️ App Settings</span> and are cached so they don't repeat.</p>
-                    </div>
-                </details>
 
                 <!-- Export + Chief (cross-cutting, always at bottom) -->
                 <section class="bg-white card p-5 border-l-4 border-slate-400">
