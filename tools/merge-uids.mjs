@@ -50,7 +50,22 @@ async function readUid(uid) {
     return out;
 }
 
+// Progress lines, so a slow network is not mistaken for a hang. If no step
+// finishes within 90 s the script stops and says where it got stuck.
+let step = '';
+const say = (msg) => { step = msg; console.log(`… ${msg}`); };
+let lastStepAt = Date.now(), lastStep = '';
+setInterval(() => {
+    if (step !== lastStep) { lastStep = step; lastStepAt = Date.now(); return; }
+    if (Date.now() - lastStepAt > 90000) {
+        console.error(`\nStopped: no answer from Google for 90 s during "${step}". Check the internet connection / VPN and retry.`);
+        process.exit(1);
+    }
+}, 5000).unref();
+
+say(`project ${JSON.parse(fs.readFileSync('./service-account-key.json', 'utf8')).project_id}: looking up ${TARGET_EMAIL}`);
 const target = (await admin.auth().getUserByEmail(TARGET_EMAIL)).uid;
+say('listing Auth users');
 
 const uids = new Set();
 let page;
@@ -59,6 +74,7 @@ do {
     res.users.forEach(u => uids.add(u.uid));
     page = res.pageToken;
 } while (page);
+say('listing users/ in Firestore');
 (await db.collection('users').listDocuments()).forEach(r => uids.add(r.id));
 
 console.log(`Target UID (${TARGET_EMAIL}): ${target}`);
@@ -67,6 +83,7 @@ console.log(`UIDs found: ${uids.size}\n`);
 // Read everything first, sequentially, and back it up.
 const all = {};
 for (const uid of uids) {
+    say(`reading ${uid}`);
     all[uid] = await readUid(uid);
     const c = Object.fromEntries(SUBCOLLECTIONS.map(s => [s, all[uid][s].length]));
     console.log(`${uid}${uid === target ? '  ← target' : ''}  ${JSON.stringify(c)}`);
@@ -113,6 +130,7 @@ toCopy.forEach(d => { const m = day(d.timestamp).slice(0, 7); byMonth[m] = (byMo
 console.log('to copy, by month:', byMonth);
 
 if (!APPLY) { console.log('\nDry run — nothing written. Re-run with --apply to copy.'); process.exit(0); }
+say('writing');
 
 // Sequential batches of 400.
 const writes = [
@@ -123,6 +141,7 @@ for (let i = 0; i < writes.length; i += 400) {
     const batch = db.batch();
     writes.slice(i, i + 400).forEach(w => batch.set(w.ref, w.data));
     await batch.commit();
-    console.log(`committed ${Math.min(i + 400, writes.length)}/${writes.length}`);
+    say(`committed ${Math.min(i + 400, writes.length)}/${writes.length}`);
 }
+say('counting');
 console.log(`\nDone. Target ${target} now has ${(await db.collection(`users/${target}/daily_logs`).count().get()).data().count} daily_logs.`);
