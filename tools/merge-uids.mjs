@@ -1,10 +1,11 @@
 // P2030 — one-off: consolidate every Firebase UID into the Google account's UID.
 // TEMPORARY SCRIPT: delete it once the merge is done and verified.
 //
-// Run from mcp-server/ (it has firebase-admin + service-account-key.json):
+// Copy this file INTO mcp-server/ (Node resolves firebase-admin from the
+// script's own folder, and mcp-server/ also holds service-account-key.json):
 //   cd mcp-server
-//   node ../tools/merge-uids.mjs            # dry run: backup + report, writes nothing
-//   node ../tools/merge-uids.mjs --apply    # copy the missing docs into the target UID
+//   node merge-uids.mjs            # dry run: backup + report, writes nothing
+//   node merge-uids.mjs --apply    # copy the missing docs into the target UID
 //
 // What it does
 // 1. Target = UID of paolo.demeo@gmail.com (looked up, not hard-coded).
