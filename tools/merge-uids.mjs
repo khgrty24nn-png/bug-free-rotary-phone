@@ -8,9 +8,10 @@
 //   node merge-uids.mjs --apply    # copy the missing docs into the target UID
 //
 // What it does
-// 1. Target = UID of paolo.demeo@gmail.com (looked up, not hard-coded).
-// 2. Sources = every Auth user + every users/{uid} doc in Firestore, so UIDs
-//    whose Auth record is gone are still read.
+// 1. Target = UID of paolo.demeo@gmail.com (looked up in Auth when the key
+//    allows it, else TARGET_UID below).
+// 2. Sources = every users/{uid} doc in Firestore (+ every Auth user when the
+//    key allows it), so UIDs whose Auth record is gone are still read.
 // 3. Writes a full JSON backup of every UID to ./p2030-backup-<date>.json
 //    BEFORE anything else.
 // 4. daily_logs: an entry is identified by goal + activity + duration + day
@@ -28,6 +29,9 @@ import admin from 'firebase-admin';
 import fs from 'node:fs';
 
 const TARGET_EMAIL = 'paolo.demeo@gmail.com';
+// UID of that account as shown in Firebase Console → Authentication. Used
+// when the service account has no Firebase Auth permission (Firestore only).
+const TARGET_UID = 'bKQJQrvwNcZz5dmlKdJ8cqTsxXn2';
 const APPLY = process.argv.includes('--apply');
 const SUBCOLLECTIONS = ['goals', 'daily_logs', 'weekly_snapshots', 'monthly_coaching', 'settings'];
 
@@ -64,16 +68,24 @@ setInterval(() => {
 }, 5000).unref();
 
 say(`project ${JSON.parse(fs.readFileSync('./service-account-key.json', 'utf8')).project_id}: looking up ${TARGET_EMAIL}`);
-const target = (await admin.auth().getUserByEmail(TARGET_EMAIL)).uid;
-say('listing Auth users');
-
+// Firebase Auth is optional: the MCP service account may only have Firestore
+// access. Then the target is TARGET_UID and the UIDs come from Firestore.
 const uids = new Set();
-let page;
-do {
-    const res = await admin.auth().listUsers(1000, page);
-    res.users.forEach(u => uids.add(u.uid));
-    page = res.pageToken;
-} while (page);
+let target = TARGET_UID;
+try {
+    target = (await admin.auth().getUserByEmail(TARGET_EMAIL)).uid;
+    say('listing Auth users');
+    let page;
+    do {
+        const res = await admin.auth().listUsers(1000, page);
+        res.users.forEach(u => uids.add(u.uid));
+        page = res.pageToken;
+    } while (page);
+} catch (e) {
+    if (e?.code !== 'auth/insufficient-permission') throw e;
+    console.log(`  (no Firebase Auth permission on this key — using target ${TARGET_UID} and the UIDs found in Firestore)`);
+}
+uids.add(target);
 say('listing users/ in Firestore');
 (await db.collection('users').listDocuments()).forEach(r => uids.add(r.id));
 
