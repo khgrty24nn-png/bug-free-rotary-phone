@@ -1,0 +1,268 @@
+// Test nel browser (Playwright, Chromium headless):
+// avvia il gioco, gioca davvero un'ondata, prova errori/riprova/vittoria,
+// salvataggi e migrazioni, e salva gli screenshot in tests/screens/.
+// Fallisce su qualunque errore della pagina.
+import { chromium } from 'playwright';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+import { mkdirSync, existsSync } from 'node:fs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const shots = join(here, 'screens');
+mkdirSync(shots, { recursive: true });
+const url = pathToFileURL(join(here, '..', 'dist', 'preview.html')).href;
+const KEY = 'torri-dei-numeri-v1';
+
+const launchOpts = {};
+if (existsSync('/opt/pw-browsers/chromium')) {
+  // ambiente cloud: Chromium preinstallato
+  try { launchOpts.executablePath = chromium.executablePath(); if (!existsSync(launchOpts.executablePath)) delete launchOpts.executablePath; } catch (e) { /* ok */ }
+}
+const browser = await chromium.launch(launchOpts);
+let fails = 0;
+const errors = [];
+const check = (cond, msg) => { if (!cond) { fails++; console.log('  ✗ ' + msg); } else console.log('  ✓ ' + msg); };
+
+async function newPage(width, height, opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, reducedMotion: opts.reduced ? 'reduce' : 'no-preference' });
+  // niente rete: i font Google non servono per i test
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await ctx.addInitScript(([seed, noStorage, key]) => {
+    window.__TDN_TEST__ = true;
+    if (noStorage) {
+      Object.defineProperty(window, 'localStorage', { get() { throw new Error('storage disabilitato'); } });
+    } else if (seed !== null) {
+      if (!sessionStorage.getItem('seeded')) { localStorage.setItem(key, seed); sessionStorage.setItem('seeded', '1'); }
+    }
+  }, [opts.seed === undefined ? null : opts.seed, !!opts.noStorage, KEY]);
+  const page = await ctx.newPage();
+  page.on('pageerror', e => { errors.push(e.message); console.log('  PAGE ERROR: ' + e.message); });
+  page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|net::|fonts/.test(m.text())) { errors.push(m.text()); console.log('  CONSOLE: ' + m.text()); } });
+  await page.goto(url);
+  await page.waitForFunction(() => !!window.__tdn);
+  return { page, ctx };
+}
+const shot = (page, name) => page.screenshot({ path: join(shots, name + '.png') });
+const tick = (page, ms) => page.waitForTimeout(ms);
+const noHScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+// i pulsanti risposta devono essere visibili e non coperti
+async function answersClear(page) {
+  return page.evaluate(() => Array.from(document.querySelectorAll('#answers .ans')).every(b => {
+    const r = b.getBoundingClientRect();
+    if (r.width < 48 || r.height < 48) return false;
+    const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return el && (el === b || b.contains(el));
+  }));
+}
+
+// risponde giusto finché la condizione non è vera (max n)
+async function answerUntil(page, cond, n = 40) {
+  for (let i = 0; i < n; i++) {
+    if (await page.evaluate(cond)) return true;
+    await page.evaluate(() => window.__tdn.answerRight());
+    await tick(page, 520);
+  }
+  return page.evaluate(cond);
+}
+
+for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
+  console.log(`\n== ${tag} ${W}x${H}`);
+  const { page, ctx } = await newPage(W, H);
+  await tick(page, 300);
+  await shot(page, `${tag}-01-home`);
+  check(await noHScroll(page), 'home senza scroll orizzontale');
+
+  await page.click('.js-play');
+  await tick(page, 200);
+  await shot(page, `${tag}-02-mondi`);
+  check(await noHScroll(page), 'mondi senza scroll orizzontale');
+  check(await page.locator('.mondo-card.locked').count() === 5, '5 mondi bloccati all\'inizio');
+
+  await page.click('.mondo-card >> nth=0');
+  await tick(page, 200);
+  // scelta tabelline: tolgo il 2 e il 10
+  await page.click('#tables-grid .tbl >> nth=0');
+  await page.click('#tables-grid .tbl >> nth=8');
+  await shot(page, `${tag}-03-setup`);
+  check(JSON.stringify(await page.evaluate(() => window.__tdn.save().settings.tables)) === '[3,4,5,6,7,8,9]', 'tabelline scelte salvate');
+  await page.click('.js-go');
+  await tick(page, 700);
+  await shot(page, `${tag}-04-ondata1-banner`);
+  check(await answersClear(page), 'pulsanti risposta liberi e grandi');
+  check(await noHScroll(page), 'partita senza scroll orizzontale');
+  const q1 = await page.evaluate(() => window.__tdn.question());
+  check(q1.mondo === 1 && q1.table >= 3 && q1.table <= 9, 'domanda di tabellina scelta (' + q1.text + ')');
+
+  // preparazione: 3 risposte giuste = 3 torri, poi parte la marcia
+  await answerUntil(page, () => window.__tdn.state().phase === 'march', 6);
+  const st1 = await page.evaluate(() => ({ t: window.__tdn.state().towers.length, ph: window.__tdn.state().phase }));
+  check(st1.t === 3 && st1.ph === 'march', 'tre torri costruite e marcia partita');
+
+  // errore: niente torri tolte, pannello bloccato un attimo, suggerimento visibile
+  await page.evaluate(() => window.__tdn.answerWrong());
+  await tick(page, 250);
+  const wrongState = await page.evaluate(() => ({ hint: !document.getElementById('q-hint').hidden, locked: document.getElementById('panel').classList.contains('locked'), towers: window.__tdn.state().towers.length }));
+  check(wrongState.hint && wrongState.locked && wrongState.towers === 3, 'errore: suggerimento, pausa breve, torri intatte');
+  await shot(page, `${tag}-05-errore`);
+  await tick(page, 2300);
+  check(!(await page.evaluate(() => document.getElementById('panel').classList.contains('locked'))), 'pannello sbloccato dopo la pausa');
+
+  // un po' di battaglia vera: aspetto proiettili e scoppi
+  await answerUntil(page, () => false, 3);
+  let sawProj = false;
+  for (let i = 0; i < 30 && !sawProj; i++) { await tick(page, 200); const live = await page.evaluate(() => window.__tdn.live()); sawProj = live.proj > 0 && live.enemies > 0; }
+  check(sawProj, 'proiettili e nemici visibili durante la marcia');
+  await tick(page, 600);
+  await shot(page, `${tag}-06-battaglia`);
+  check(await answersClear(page), 'risposte non coperte durante la battaglia');
+  // fine ondata
+  let cleared = false;
+  for (let i = 0; i < 90 && !cleared; i++) { await tick(page, 400); cleared = await page.evaluate(() => window.__tdn.state().wave >= 2); if (i % 6 === 0) await page.evaluate(() => window.__tdn.answerRight()); }
+  check(cleared, 'ondata 1 superata davvero (senza scorciatoie)');
+  const bolts1 = await page.evaluate(() => window.__tdn.save().bolts);
+  check(bolts1 > 0, 'bulloni guadagnati e salvati: ' + bolts1);
+  const runSaved = await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('torri-dei-numeri-v1')).run; return r && r.mondo === 1 && r.snap.wave === 1; });
+  check(runSaved, 'partita in corso salvata a inizio ondata 2');
+
+  if (tag === 'phone') {
+    // Super Fulmine
+    await page.evaluate(() => { const s = window.__tdn.state(); s.superMeter = window.__tdn.rules.C.SUPER_MAX; });
+    await answerUntil(page, () => window.__tdn.state().phase === 'march', 6);
+    await tick(page, 2500);
+    const ready = await page.evaluate(() => !document.getElementById('super-btn').disabled);
+    check(ready, 'Super pronto quando la barra è piena');
+    await shot(page, `${tag}-07-super-pronto`);
+    await page.evaluate(() => document.getElementById('super-btn').click());
+    await tick(page, 120);
+    await shot(page, `${tag}-08-super-fulmine`);
+    check(await page.evaluate(() => window.__tdn.state().superMeter === 0), 'Super usato');
+
+    // game over → Riprova ripristina le torri di inizio ondata
+    const before = await page.evaluate(() => JSON.stringify(window.__tdn.state().snap.towers));
+    await page.evaluate(() => window.__tdn.lose());
+    await tick(page, 2200);
+    check(!(await page.locator('#ov-over').isHidden()), 'schermata Riprova');
+    await shot(page, `${tag}-09-riprova`);
+    await page.click('.js-retry');
+    await tick(page, 400);
+    const after = await page.evaluate(() => ({ t: JSON.stringify(window.__tdn.state().towers.map(t => ({ spot: t.spot, type: t.type, level: t.level }))), ph: window.__tdn.state().phase, h: window.__tdn.state().hearts, bl: window.__tdn.state().buildLeft }));
+    check(after.t === before && after.ph === 'build' && after.h >= 5, 'Riprova: stesse torri, cuori ≥5, di nuovo preparazione');
+    check(after.bl === 2 + 2, 'Riprova: +2 risposte di preparazione bonus');
+
+    // vittoria → medaglia e mondo 2 sbloccato
+    await answerUntil(page, () => window.__tdn.state().phase === 'march', 8);
+    await page.evaluate(() => window.__tdn.win());
+    await tick(page, 2200);
+    check(!(await page.locator('#ov-win').isHidden()), 'schermata vittoria');
+    await shot(page, `${tag}-10-vittoria`);
+    const sv = await page.evaluate(() => window.__tdn.save());
+    check(sv.unlocked === 2 && sv.medals[1] >= 1 && sv.run === null, 'mondo 2 sbloccato, medaglia salvata, partita chiusa');
+    await page.click('.js-next');
+    await tick(page, 200);
+    await shot(page, `${tag}-11-mondi-dopo`);
+
+    // garage: compra la catapulta
+    await page.evaluate(() => { window.__tdn.save().bolts = 500; });
+    await page.click('#scr-mondi .js-back');
+    await page.click('#scr-home .js-garage');
+    await tick(page, 200);
+    await page.click('#garage .item >> nth=0 >> .btn');
+    await tick(page, 200);
+    await shot(page, `${tag}-12-garage`);
+    check(await page.evaluate(() => window.__tdn.save().owned.indexOf('catapulta') >= 0), 'catapulta comprata');
+    await page.click('#garage .item >> nth=8 >> .btn');
+    check(await page.evaluate(() => window.__tdn.save().equipped.indexOf('occhiali') >= 0), 'stile comprato e attivo');
+    await page.click('#scr-garage .js-back');
+    await page.click('.js-trofei');
+    await tick(page, 150);
+    await shot(page, `${tag}-13-trofei`);
+    await page.click('#scr-trofei .js-back');
+    await page.click('.js-papa');
+    await tick(page, 150);
+    await shot(page, `${tag}-14-papa`);
+    check(await noHScroll(page), 'pagina papà senza scroll orizzontale');
+    await page.click('#scr-papa .js-back');
+
+    // tutti i mondi: domanda e mappa a 400 px
+    await page.evaluate(() => { const s = window.__tdn.save(); s.unlocked = 6; s.owned = ['cannone', 'catapulta', 'mago']; });
+    for (let m = 1; m <= 6; m++) {
+      await page.evaluate(m => window.__tdn.ui.setup(m), m);
+      await page.click('.js-go');
+      await tick(page, 300);
+      await answerUntil(page, () => window.__tdn.state().phase === 'march', 8);
+      // qualche risposta e un po' di tempo per vedere torri diverse in azione
+      for (let k = 0; k < 4; k++) { await page.evaluate(() => window.__tdn.answerRight()); await tick(page, 600); }
+      await tick(page, 1500);
+      await shot(page, `${tag}-mondo${m}`);
+      check(await answersClear(page), `mondo ${m}: risposte libere`);
+      check(await noHScroll(page), `mondo ${m}: niente scroll orizzontale`);
+      const types = await page.evaluate(() => window.__tdn.state().towers.map(t => t.type).join(','));
+      if (m === 6) check(/catapulta/.test(types) && /mago/.test(types), 'torri di tipo diverso costruite: ' + types);
+      await page.evaluate(() => window.__tdn.state() && 0);
+      await page.click('.js-pause');
+      await page.click('#ov-pause .js-quit');
+      await tick(page, 150);
+    }
+    check(await page.evaluate(() => !document.querySelector('.js-continue').hidden), 'pulsante Continua in home');
+    await shot(page, `${tag}-15-home-continua`);
+    // continua la partita salvata
+    await page.click('.js-continue');
+    await tick(page, 400);
+    check(await page.evaluate(() => window.__tdn.state().mondo === 6 && window.__tdn.state().phase === 'build'), 'Continua riprende il mondo salvato');
+    // ricarica pagina: tutto salvato
+    await page.reload();
+    await page.waitForFunction(() => !!window.__tdn);
+    const sv2 = await page.evaluate(() => window.__tdn.save());
+    check(sv2.unlocked === 6 && sv2.owned.length === 3 && sv2.skins.indexOf('occhiali') >= 0 && sv2.stats.tabelline && sv2.stats.tabelline.ok > 0, 'salvataggio persiste dopo ricarica');
+  }
+  await ctx.close();
+}
+
+// ---- localStorage disabilitato: il gioco funziona lo stesso ----
+console.log('\n== localStorage disabilitato');
+{
+  const { page, ctx } = await newPage(400, 860, { noStorage: true });
+  await page.click('.js-play');
+  await page.click('.mondo-card >> nth=0');
+  await page.click('.js-go');
+  await tick(page, 300);
+  await answerUntil(page, () => window.__tdn.state().phase === 'march', 6);
+  check(await page.evaluate(() => window.__tdn.state().towers.length === 3 && !window.__tdn.storageOK()), 'si gioca anche senza salvataggio');
+  await ctx.close();
+}
+
+// ---- migrazioni / salvataggi strani ----
+console.log('\n== migrazioni');
+const scenarios = [
+  ['JSON rovinato', '{non è json', s => s.bolts === 0 && s.unlocked === 1 && s.v === 1],
+  ['salvataggio senza versione e parziale', JSON.stringify({ bolts: 42, name: 'Pippo' }), s => s.bolts === 42 && s.name === 'Pippo' && s.owned[0] === 'cannone' && s.settings.tables.length === 9],
+  ['tipi sbagliati', JSON.stringify({ v: 1, bolts: 'tanti', unlocked: 99, owned: ['laser', 'mago'], settings: { tables: [1, 7, 'x'] }, medals: { 1: 5, 2: 2 } }), s => s.bolts === 0 && s.unlocked === 6 && s.owned.join() === 'cannone,mago' && s.settings.tables.join() === '7' && !s.medals[1] && s.medals[2] === 2],
+  ['partita salvata di un mondo bloccato', JSON.stringify({ v: 1, unlocked: 1, run: { mondo: 4, snap: { towers: [] } } }), s => s.run === null],
+  ['stile attivo non comprato', JSON.stringify({ v: 1, skins: ['occhiali'], equipped: ['occhiali', 'cannone-oro'] }), s => s.equipped.join() === 'occhiali']
+];
+for (const [name, seed, ok] of scenarios) {
+  const { page, ctx } = await newPage(400, 800, { seed });
+  const s = await page.evaluate(() => window.__tdn.save());
+  check(ok(s), 'migrazione: ' + name);
+  await ctx.close();
+}
+
+// ---- reduced motion ----
+console.log('\n== prefers-reduced-motion');
+{
+  const { page, ctx } = await newPage(400, 860, { reduced: true });
+  await page.click('.js-play');
+  await page.click('.mondo-card >> nth=0');
+  await page.click('.js-go');
+  await tick(page, 300);
+  await answerUntil(page, () => window.__tdn.state().phase === 'march', 6);
+  await tick(page, 4000);
+  check(await page.evaluate(() => window.__tdn.live().parts === 0), 'niente coriandoli con movimento ridotto');
+  await ctx.close();
+}
+
+await browser.close();
+if (errors.length) { fails++; console.log('\nErrori nella pagina:\n - ' + errors.join('\n - ')); }
+if (fails) { console.log(`\n${fails} controlli falliti`); process.exit(1); }
+console.log('\nplay OK — screenshot in tests/screens/');

@@ -1,0 +1,137 @@
+<div id="tdn" class="tdn">
+
+  <!-- ============ HOME ============ -->
+  <section id="scr-home" class="screen home">
+    <div class="home-top">
+      <div class="bolts-chip" aria-label="Bulloni"><span class="ico-bolt"></span><b class="js-bolts">0</b></div>
+      <button class="icon-btn js-sound" aria-label="Suono"></button>
+    </div>
+    <div class="logo" id="logo"></div>
+    <h1 class="title">Le Torri<br><span>dei Numeri</span></h1>
+    <p class="hello">Ciao <b class="js-name">Filippo</b>! I mostriciattoli stanno arrivando…</p>
+    <div class="home-btns">
+      <button class="btn big js-continue" hidden></button>
+      <button class="btn big orange js-play">Gioca!</button>
+      <div class="row2">
+        <button class="btn blue js-garage"><span class="ico-wrench"></span> Garage</button>
+        <button class="btn blue js-trofei"><span class="ico-cup"></span> Trofei</button>
+      </div>
+    </div>
+    <p class="home-count js-popped"></p>
+    <button class="link-btn js-papa">Per papà ›</button>
+  </section>
+
+  <!-- ============ MONDI ============ -->
+  <section id="scr-mondi" class="screen" hidden>
+    <header class="bar"><button class="icon-btn js-back" aria-label="Indietro">‹</button><h2>Scegli il mondo</h2><div class="bolts-chip"><span class="ico-bolt"></span><b class="js-bolts">0</b></div></header>
+    <div class="mondi-grid" id="mondi-grid"></div>
+  </section>
+
+  <!-- ============ SETUP ============ -->
+  <section id="scr-setup" class="screen" hidden>
+    <header class="bar"><button class="icon-btn js-back" aria-label="Indietro">‹</button><h2 id="setup-title">Mondo</h2><div></div></header>
+    <div class="setup">
+      <div class="setup-card" id="setup-card"></div>
+      <div id="setup-tables" class="setup-tables" hidden>
+        <h3>Quali tabelline?</h3>
+        <div class="tables-grid" id="tables-grid"></div>
+        <div class="tables-quick"><button class="chip js-all">Tutte</button><button class="chip js-hard">Le difficili (6·7·8·9)</button></div>
+      </div>
+      <div class="setup-team">
+        <h3>La tua squadra</h3>
+        <div class="team" id="setup-team"></div>
+      </div>
+      <button class="btn big orange js-go">Via!</button>
+    </div>
+  </section>
+
+  <!-- ============ PARTITA ============ -->
+  <section id="scr-game" class="screen game" hidden>
+    <div class="game-grid">
+      <div class="field">
+        <div class="hud">
+          <button class="icon-btn small js-pause" aria-label="Pausa"><span class="ico-pause"></span></button>
+          <div class="hearts" id="hearts" aria-label="Cuori"></div>
+          <div class="bolts-chip small"><span class="ico-bolt"></span><b id="run-bolts">0</b></div>
+          <button class="icon-btn small js-speed" aria-label="Velocità"><span class="ico-ff"></span></button>
+        </div>
+        <div class="map-wrap" id="map-wrap">
+          <svg id="map" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet" aria-label="Mappa"></svg>
+          <div class="wave-chip" id="wave-chip">Ondata 1/10</div>
+          <div class="banner" id="banner" hidden></div>
+          <div class="radio" id="radio" aria-live="polite"><span class="ico-radio"></span><span id="radio-text">Radio torre: pronti!</span></div>
+          <div class="flash" id="flash"></div>
+        </div>
+        <div class="toolrow">
+          <div class="next-tower"><span class="lbl">Prossima<br>torre</span><div id="type-chips" class="type-chips"></div></div>
+          <div class="charge" id="charge"></div>
+          <button class="super-btn" id="super-btn" disabled aria-label="Super fulmine"><span class="super-fill" id="super-fill"></span><span class="super-ico"></span><span class="super-txt">SUPER</span></button>
+        </div>
+      </div>
+      <div class="panel" id="panel">
+        <div class="q-box" id="q-box">
+          <div class="q-text" id="q-text"></div>
+          <div class="q-visual" id="q-visual"></div>
+          <div class="q-hint" id="q-hint" hidden></div>
+          <div class="lockbar" id="lockbar"></div>
+        </div>
+        <div class="answers" id="answers"></div>
+      </div>
+    </div>
+
+    <!-- overlay pausa -->
+    <div class="overlay" id="ov-pause" hidden>
+      <div class="card">
+        <h2>Pausa</h2>
+        <p>I mostriciattoli aspettano. Prenditi il tuo tempo!</p>
+        <button class="btn big orange js-resume">Continua</button>
+        <button class="btn blue js-sound-toggle"></button>
+        <button class="btn ghost js-quit">Esci (la partita resta salvata)</button>
+      </div>
+    </div>
+    <!-- overlay fine partita -->
+    <div class="overlay" id="ov-over" hidden>
+      <div class="card over">
+        <div class="over-art" id="over-art"></div>
+        <h2>I mostriciattoli sono passati!</h2>
+        <p>Riprova, ce la puoi fare! Le tue torri ti aspettano come all'inizio dell'ondata.</p>
+        <p class="over-bolts" id="over-bolts"></p>
+        <button class="btn big orange js-retry">Riprova</button>
+        <button class="btn ghost js-restart">Ricomincia il mondo</button>
+        <button class="btn ghost js-quit">Esci</button>
+      </div>
+    </div>
+    <!-- overlay vittoria -->
+    <div class="overlay win" id="ov-win" hidden>
+      <div class="card">
+        <div class="medal-big" id="win-medal"></div>
+        <h2 id="win-title">Mondo completato!</h2>
+        <p id="win-text"></p>
+        <div class="win-bolts" id="win-bolts"></div>
+        <p class="unlock" id="win-unlock" hidden></p>
+        <button class="btn big orange js-next">Avanti</button>
+        <button class="btn blue js-garage">Garage</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ GARAGE ============ -->
+  <section id="scr-garage" class="screen" hidden>
+    <header class="bar"><button class="icon-btn js-back" aria-label="Indietro">‹</button><h2>Garage</h2><div class="bolts-chip"><span class="ico-bolt"></span><b class="js-bolts">0</b></div></header>
+    <div class="garage" id="garage"></div>
+  </section>
+
+  <!-- ============ TROFEI ============ -->
+  <section id="scr-trofei" class="screen" hidden>
+    <header class="bar"><button class="icon-btn js-back" aria-label="Indietro">‹</button><h2>Trofei</h2><div></div></header>
+    <div class="trofei" id="trofei"></div>
+  </section>
+
+  <!-- ============ PER PAPÀ ============ -->
+  <section id="scr-papa" class="screen" hidden>
+    <header class="bar"><button class="icon-btn js-back" aria-label="Indietro">‹</button><h2>Per papà</h2><div></div></header>
+    <div class="papa" id="papa"></div>
+  </section>
+
+  <div class="toast" id="toast" hidden></div>
+</div>
