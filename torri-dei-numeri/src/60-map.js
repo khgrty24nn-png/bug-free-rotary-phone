@@ -64,7 +64,7 @@ const MapView = (function () {
     while (placed < n && tries++ < 600) {
       const x = 10 + R() * 380, y = 10 + R() * 280;
       if (Rules.distToPath(mp.path, x, y) < 34) continue;
-      if (mp.spots.some(s => Math.hypot(s.x - x, s.y - y) < 36)) continue;
+      if (mp.spots.some(s => Math.hypot(s.x - x, s.y - y) < 44)) continue;
       if (Math.hypot(end.x - x, end.y - y) < 40 || Math.hypot(start.x - x, start.y - y) < 36) continue;
       if (used.some(u => Math.hypot(u[0] - x, u[1] - y) < 18)) continue;
       used.push([x, y]);

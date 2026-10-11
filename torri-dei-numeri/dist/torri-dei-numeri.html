@@ -128,7 +128,8 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .hearts .h.lost { opacity: .25; filter: grayscale(1); }
 .hearts .h.pop { animation: heartpop .5s; }
 @keyframes heartpop { 30% { transform: scale(1.7); } 100% { transform: scale(1); } }
-.wave-chip { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font: 400 13px var(--disp); background: rgba(7,22,49,.72); padding: 4px 10px; border-radius: 12px; white-space: nowrap; pointer-events: none; }
+.infobar { display: flex; gap: 6px; align-items: stretch; min-height: 36px; }
+.wave-chip { display: flex; align-items: center; font: 400 12px/1.1 var(--disp); background: rgba(0,0,0,.3); padding: 4px 8px; border-radius: 10px; white-space: nowrap; flex: 0 0 auto; }
 .wave-chip.boss { background: var(--purple); }
 
 .map-wrap { position: relative; width: 100%; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 3px rgba(255,255,255,.12), 0 10px 24px rgba(0,0,0,.35); aspect-ratio: 4 / 3; background: #3a7d2c; }
@@ -148,7 +149,7 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .banner.boss .b1 { color: #e7c6ff; text-shadow: 0 4px 0 #5a1f9c, 0 0 3px #000, 0 6px 16px rgba(0,0,0,.6); }
 @keyframes bannerIn { 0% { transform: translate(-150%, -50%) scale(.8); } 100% { transform: translate(-50%, -50%); } }
 
-.radio { position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; gap: 6px; align-items: center; background: rgba(7,22,49,.78); border-radius: 10px; padding: 4px 8px; font-size: 13px; font-weight: 600; min-height: 26px; pointer-events: none; }
+.radio { flex: 1 1 auto; min-width: 0; display: flex; gap: 6px; align-items: center; background: rgba(0,0,0,.3); border-radius: 10px; padding: 4px 8px; font-size: 13px; line-height: 1.2; font-weight: 600; min-height: 36px; }
 .radio .ico-radio { width: 18px; height: 18px; }
 .radio.new { animation: radioIn .3s; }
 @keyframes radioIn { 0% { transform: translateY(8px); opacity: .3; } }
@@ -204,7 +205,7 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .ans:disabled { cursor: default; }
 .ans.right { background: linear-gradient(#a6ffc4, #2ecc71); box-shadow: 0 6px 0 var(--green-d); color: #053a1b; }
 .ans.wrong { background: linear-gradient(#ffc1c1, #ff6b6b); box-shadow: 0 6px 0 var(--red-d); animation: shake .35s; }
-.ans.dim { opacity: .45; }
+.ans.dim { opacity: .35; filter: grayscale(.8); }
 .ans svg.pic { width: 58px; height: 58px; }
 .ans svg.pic.bar { width: 100%; max-width: 120px; height: 34px; }
 .answers.pics .ans { min-height: 76px; }
@@ -332,6 +333,9 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 @keyframes fall { to { top: 105%; transform: rotate(540deg) translateX(30px); } }
 .cave-eyes { animation: blink 3s infinite; }
 @keyframes blink { 0%, 92%, 100% { opacity: 1; } 95% { opacity: 0; } }
+.how { background: rgba(255,210,63,.1); border: 2px dashed rgba(255,210,63,.5); border-radius: 16px; padding: 12px 14px; }
+.how ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: #dbe6ff; }
+.how b { color: #fff; }
 </style>
 <div id="tdn" class="tdn">
 
@@ -392,10 +396,12 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
         </div>
         <div class="map-wrap" id="map-wrap">
           <svg id="map" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet" aria-label="Mappa"></svg>
-          <div class="wave-chip" id="wave-chip">Ondata 1/10</div>
           <div class="banner" id="banner" hidden></div>
-          <div class="radio" id="radio" aria-live="polite"><span class="ico-radio"></span><span id="radio-text">Radio torre: pronti!</span></div>
           <div class="flash" id="flash"></div>
+        </div>
+        <div class="infobar">
+          <div class="wave-chip" id="wave-chip">Ondata 1/10</div>
+          <div class="radio" id="radio" aria-live="polite"><span class="ico-radio"></span><span id="radio-text">Radio torre: pronti!</span></div>
         </div>
         <div class="toolrow">
           <div class="next-tower"><span class="lbl">Prossima<br>torre</span><div id="type-chips" class="type-chips"></div></div>
@@ -717,7 +723,7 @@ const Rules = (function () {
       { hp: 0.95, count: 1.10, boss: 0.96 },
       { hp: 1.60, count: 1.15, boss: 1.46 },
       { hp: 1.75, count: 1.20, boss: 1.58 },
-      { hp: 4.30, count: 1.25, boss: 3.54 }
+      { hp: 4.60, count: 1.25, boss: 3.77 }
     ],
     WAVE_HP0: 7, WAVE_HP_GROW: 1.25, WAVE_COUNT0: 8, WAVE_COUNT_STEP: 1.6,
     BOSS_HP: { 5: 350, 10: 1120 },
@@ -1756,7 +1762,7 @@ const MapView = (function () {
     while (placed < n && tries++ < 600) {
       const x = 10 + R() * 380, y = 10 + R() * 280;
       if (Rules.distToPath(mp.path, x, y) < 34) continue;
-      if (mp.spots.some(s => Math.hypot(s.x - x, s.y - y) < 36)) continue;
+      if (mp.spots.some(s => Math.hypot(s.x - x, s.y - y) < 44)) continue;
       if (Math.hypot(end.x - x, end.y - y) < 40 || Math.hypot(start.x - x, start.y - y) < 36) continue;
       if (used.some(u => Math.hypot(u[0] - x, u[1] - y) < 18)) continue;
       used.push([x, y]);
@@ -2701,6 +2707,10 @@ const UI = (function () {
     setupMondo = m;
     $('#setup-title').textContent = 'Mondo ' + m;
     $('#setup-card').innerHTML = MapView.thumb(m) + `<div><b>${esc(Questions.TOPICS[m - 1])}</b><p>${esc(TOPIC_DESC[m - 1])}</p></div>`;
+    let how = $('#setup-how');
+    if (!how) { how = h('div', 'how'); how.id = 'setup-how'; $('#setup-card').after(how); }
+    how.hidden = SAVE.totals.waves >= 3;
+    how.innerHTML = '<h3>Come si gioca</h3><ol><li><b>Rispondi</b> alle domande: niente fretta!</li><li>Ogni risposta giusta <b>costruisce o potenzia</b> una torre.</li><li>Le torri <b>sparano da sole</b> ai mostriciattoli.</li><li>Con 12 risposte giuste si carica il <b>SUPER</b>: toccalo!</li></ol>';
     $('#setup-tables').hidden = m !== 1;
     if (m === 1) renderTables();
     const team = $('#setup-team');

@@ -1,0 +1,36 @@
+# Le Torri dei Numeri
+
+Un tower defense di matematica per la 3ª elementare, nello stile di Bloons TD.
+I mostriciattoli-palloncino escono dalla grotta e marciano verso il castello: **ogni risposta giusta costruisce o potenzia una torre**,
+e le torri sparano da sole. Niente timer sulle domande, niente punizioni per gli errori.
+
+## Come si usa
+
+Il file da giocare è **`dist/torri-dei-numeri.html`**: è un frammento HTML pronto per un Artifact di claude.ai
+(incollalo come pagina). Per provarlo nel browser apri `dist/preview.html`.
+
+## I sei mondi
+
+| # | Mondo | Domande |
+|---|---|---|
+| 1 | Prato Verde | Tabelline 2–10 (scegli quali) |
+| 2 | Deserto | ×10, ×100, doppio, 2 cifre × 1 cifra, moltiplicazioni entro 1000 (3 risposte) |
+| 3 | Neve | Numeri fino a 9.999: più grande/piccolo, ordinare, >/<, cifre e valore posizionale, prima/dopo |
+| 4 | Spiaggia | Frazioni: numeratore/denominatore, frazione di un numero, confronto, scrittura |
+| 5 | Spazio | Frazioni disegnate: pizze, barrette, cioccolata |
+| 6 | Vulcano | Problemi a uno e due passaggi |
+
+Vincere un mondo sblocca il successivo. I bulloni guadagnati si spendono nel **Garage** (Catapulta, Mago, aiuti di partenza, stili).
+La pagina **Per papà** mostra la precisione per argomento, per tabellina e le tabelline da ripassare.
+
+## Sviluppo
+
+```
+npm install
+npm run build    # crea dist/
+npm test         # build + test unitari + partita vera con Playwright (screenshot in tests/screens/)
+npm run sim      # simulazione di bilanciamento (lenta)
+npm run preview  # server locale su http://localhost:8080/preview.html
+```
+
+Vedi `CLAUDE.md` per struttura, regole di design e bilanciamento, e `CHANGELOG.md` per le novità.

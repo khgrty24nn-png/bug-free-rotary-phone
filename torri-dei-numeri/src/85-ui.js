@@ -81,6 +81,10 @@ const UI = (function () {
     setupMondo = m;
     $('#setup-title').textContent = 'Mondo ' + m;
     $('#setup-card').innerHTML = MapView.thumb(m) + `<div><b>${esc(Questions.TOPICS[m - 1])}</b><p>${esc(TOPIC_DESC[m - 1])}</p></div>`;
+    let how = $('#setup-how');
+    if (!how) { how = h('div', 'how'); how.id = 'setup-how'; $('#setup-card').after(how); }
+    how.hidden = SAVE.totals.waves >= 3;
+    how.innerHTML = '<h3>Come si gioca</h3><ol><li><b>Rispondi</b> alle domande: niente fretta!</li><li>Ogni risposta giusta <b>costruisce o potenzia</b> una torre.</li><li>Le torri <b>sparano da sole</b> ai mostriciattoli.</li><li>Con 12 risposte giuste si carica il <b>SUPER</b>: toccalo!</li></ol>';
     $('#setup-tables').hidden = m !== 1;
     if (m === 1) renderTables();
     const team = $('#setup-team');

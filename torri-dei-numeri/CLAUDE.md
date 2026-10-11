@@ -1,0 +1,86 @@
+# Le Torri dei Numeri — note per Claude
+
+Tower defense di matematica per **Filippo (8 anni, 3ª elementare)**, commissionato dal papà Paolo.
+Filippo ama Bloons TD 6: mostriciattoli-palloncino camminano su un percorso, le torri sparano da sole,
+**la matematica è la moneta delle azioni** (risposta giusta = costruisci/potenzia una torre).
+
+## Struttura
+
+```
+build.mjs            concatena src/ → dist/torri-dei-numeri.html (frammento) + dist/preview.html
+src/00-head.html     <title> + Google Fonts (Bungee, Lexend) — il frammento DEVE iniziare con <title>
+src/10-style.css     tutto il CSS (temi mappa .t-prato … .t-vulcano, colori nemici .tier-N)
+src/20-body.html     schermate: home, mondi, setup, partita (+ overlay), garage, trofei, papà
+src/30-core.js       $, svgEl, salvataggio (SAVE_KEY, DEFAULT_SAVE, migrate, loadSave), Snd (WebAudio)
+src/40-rules.js      REGOLE PURE (niente DOM): costanti C, mappe, ondate, torri, step(), answer()…
+src/41-questions.js  GENERATORI DI DOMANDE PURI, uno per mondo
+src/50-sprites.js    Art: tutta la grafica SVG come stringhe
+src/60-map.js        MapView: disegna la mappa, pool di nodi nemici/proiettili, particelle, effetti
+src/70-screen.js     Game: ciclo rAF, domande, HUD, reazioni agli eventi delle regole
+src/80-result.js     Results: vittoria/medaglia, "Riprova"
+src/85-ui.js         UI: home, mondi, setup, garage (SHOP), trofei (BADGES), papà
+src/90-boot.js       avvio + API di test (solo se window.__TDN_TEST__ === true)
+tests/unit.mjs       mappe, 18.000 domande generate, regole base (node, niente browser)
+tests/play.mjs       Playwright: gioca davvero, screenshot in tests/screens/, migrazioni, no-storage
+tests/sim.mjs        simulazione di bilanciamento sulle regole vere
+tests/maps.mjs       controllo geometria piazzole/percorso
+```
+
+Tutti i `.js` finiscono in **una sola IIFE strict** (ordine = nome file). Niente import/export.
+`40-rules.js` e `41-questions.js` sono caricati anche da node (`tests/load.mjs` con `new Function`):
+**non usare DOM, `window`, `Math.random` lì dentro** (il random arriva come parametro `R`).
+
+## Comandi
+
+- `npm run build` — build + controlli piattaforma (fallisce su doctype/html/head/body, URL esterni, alert/confirm/prompt, errori di sintassi)
+- `npm test` — build + unit + Playwright. **Poi guarda gli screenshot in `tests/screens/`**: i bug di layout non lanciano errori.
+- `npm run sim` — tabella completa (lenta, ~10–15 min). Per esplorare: `SIM_QUICK=1 SIM_ONLY=1,6 SIM_SET='{"WAVE_HP0":8}' node tests/sim.mjs 200`
+- Chromium nel cloud: `/opt/pw-browsers` (non fare `playwright install`).
+
+## Regole di design (dal feedback di Filippo — non negoziabili)
+
+- **Nessun timer sulle domande**, mai. Niente conti alla rovescia, niente "sbrigati".
+- Errore = mostra la risposta giusta + pannello domande fermo ~1,5 s. **Le torri non smettono mai di sparare.**
+  Niente contatori di errori, niente bulloni persi, niente che torna indietro. La domanda sbagliata torna 3 domande dopo ("↻ ripasso").
+- Fine partita: testo gentile ("I mostriciattoli sono passati! Riprova, ce la puoi fare!"), mai "hai perso".
+- **Riprova** riparte dall'inizio dell'ondata con le torri di allora (snapshot in `beginWave`), cuori ≥ 5,
+  e **+2 risposte di preparazione per ogni Riprova** della stessa ondata (così un bambino in difficoltà non resta bloccato).
+- Nessuna decisione di posizionamento: la piazzola giusta lampeggia (ordine automatico per copertura del percorso).
+  L'unica scelta è *quale tipo* di torre costruire dopo (chip "Prossima torre", default a rotazione).
+- Pulsanti risposta: niente li copre o li sposta mentre c'è una domanda (il suggerimento copre solo il riquadro domanda;
+  radio torre e numero ondata stanno in una barra *sotto* la mappa, non sopra).
+- Tap ≥ 48 px, funziona a 400 px senza scroll orizzontale, `prefers-reduced-motion` rispettato
+  (niente coriandoli/shake/wobble), `[hidden]{display:none!important}`.
+
+## Meccanica (riassunto)
+
+- Ondata = **preparazione** (i mostri aspettano alla grotta; servono `BUILD_ANSWERS` risposte giuste) + **marcia**.
+- Ogni risposta giusta = 1 energia. Costi: costruire 1, livello 2 → 2, livello 3 → 4 (anello a segmenti sulla piazzola).
+  Piazzole aperte per ondata: 4,5,6,7,8… Si costruisce tutto, poi si potenzia sempre la torre col livello più basso.
+- Tutto al massimo → ogni risposta +1 bullone, ogni 5 un **bombardamento** (scoppia tutti i normali, 20% al boss).
+- **Super Fulmine**: si carica con 12 risposte giuste (non si scarica mai con gli errori), Filippo lo usa quando vuole: −40% vita a tutti.
+- Torri: Cannone (base), Catapulta (splash, arco), Mago (raggio = tutta la mappa, debole). Bersaglio: sempre il mostro più avanti.
+- Colore nemico = vita attuale (verde→blu→rosso→viola→oro), cambia mentre lo colpisci (strati come Bloons).
+- Boss alle ondate 5 e 10, costa 3 cuori se entra nel castello.
+
+## Bilanciamento
+
+Tutte le costanti in `C` dentro `src/40-rules.js`. I moltiplicatori `C.MONDI[m].hp` sono tarati con la sim perché le mappe
+hanno lunghezze diverse (Neve 900, Vulcano 1320). La difficoltà di ogni mondo entra gradualmente (`ramp` in `waveSpec`).
+Obiettivi verificati dalla sim: Mondo 1 a 80%/6 s vince ~100% perdendo ≤3 cuori (mediana 0); Mondo 6 a 90%/6 s vince ~65–70% al primo colpo.
+Limite noto: il controllo "le torri reggono da sole" (≤2 cuori senza rispondere in marcia) vale per i mondi 1–3;
+nelle ultime ondate dei mondi 4–6 rispondere durante la marcia conta davvero (è lì che sono "impegnativi").
+
+## Salvataggio
+
+Chiave **`torri-dei-numeri-v1`** (mai toccare `corsa-dei-robot-v1`). Ogni accesso a localStorage in try/catch; il gioco funziona senza.
+`migrate()` ricostruisce sempre da `DEFAULT_SAVE` e copia solo campi validi. Se cambia il formato: alza `SAVE_VERSION`,
+aggiungi un blocco `if ((raw.v || 0) < N)` in `migrate()` e uno scenario nella sezione "migrazioni" di `tests/play.mjs`.
+`SAVE.run` = partita in corso (snapshot a inizio ondata) → pulsante "Continua" in home.
+
+## Convenzioni
+
+- Testi in italiano, brevi, per un bambino. Lessico: bulloni, garage, radio torre, mondo, ondata, cuori, Riprova.
+- Grafica solo SVG inline; unico esterno ammesso: Google Fonts.
+- Audio solo WebAudio, creato al primo tocco (`Snd.init`).
+- Dopo ogni modifica: `npm test`, guarda gli screenshot, commit piccolo. Aggiorna `CHANGELOG.md` (in italiano, per Paolo).

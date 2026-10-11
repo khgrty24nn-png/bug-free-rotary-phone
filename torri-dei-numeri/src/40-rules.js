@@ -54,7 +54,7 @@ const Rules = (function () {
       { hp: 0.95, count: 1.10, boss: 0.96 },
       { hp: 1.60, count: 1.15, boss: 1.46 },
       { hp: 1.75, count: 1.20, boss: 1.58 },
-      { hp: 4.30, count: 1.25, boss: 3.54 }
+      { hp: 4.60, count: 1.25, boss: 3.77 }
     ],
     WAVE_HP0: 7, WAVE_HP_GROW: 1.25, WAVE_COUNT0: 8, WAVE_COUNT_STEP: 1.6,
     BOSS_HP: { 5: 350, 10: 1120 },
