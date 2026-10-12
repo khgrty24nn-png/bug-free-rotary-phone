@@ -84,3 +84,8 @@ aggiungi un blocco `if ((raw.v || 0) < N)` in `migrate()` e uno scenario nella s
 - Grafica solo SVG inline; unico esterno ammesso: Google Fonts.
 - Audio solo WebAudio, creato al primo tocco (`Snd.init`).
 - Dopo ogni modifica: `npm test`, guarda gli screenshot, commit piccolo. Aggiorna `CHANGELOG.md` (in italiano, per Paolo).
+
+## Roadmap
+
+Prossimi lavori in `roadmap/BATCH_A.md` (Tesla, Lanciafiamme, Zeppelin, squadra), `BATCH_B.md` (Caserma: cavalieri/astronauti),
+`BATCH_C.md` (Mondo 7 e Mega-Boss). Ogni batch, prima di chiudere, aggiorna il file del batch successivo.
