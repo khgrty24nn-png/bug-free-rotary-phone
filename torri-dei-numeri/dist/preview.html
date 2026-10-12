@@ -722,6 +722,8 @@ const Rules = (function () {
     ZEP_SPEED_MUL: 0.75, ZEP_HP_MUL: 2, ZEP_REPLACE: 5, ZEP_KID_HP: 0.35, ZEP_KIDS_MIN: 4, ZEP_KIDS_MAX: 6, ZEP_KID_GAP: 7,
     TEAM_MAX: 4,                       // torri nella squadra scelta prima di un mondo
     CHAIN_MAX: 5,                      // Tesla: nemici colpiti da un fulmine
+    CHAIN_BIG_MUL: 1.4,                // il fulmine fa di più a boss e Zeppelin
+    CHAIN_FALLOFF: 0.75,               // ogni salto fa il 75% del danno del precedente
     BUILD_ANSWERS: [3, 2, 2, 2, 2, 2, 2, 2, 2, 2], // risposte giuste in preparazione
     SPOTS_OPEN: [4, 5, 6, 7, 8, 8, 8, 8, 8, 8],    // piazzole aperte per ondata
     COST: [1, 2, 4],                   // energia: costruire, livello 2, livello 3
@@ -753,16 +755,16 @@ const Rules = (function () {
       // Lanciafiamme: corto raggio, brucia tutti i nemici nel cono (cone = mezza apertura in radianti)
       fiamma: {
         name: 'Lanciafiamme', kind: 'flame', levels: [
-          { dmg: 0.4, rate: 5, range: 62, cone: 0.52 },
+          { dmg: 0.45, rate: 5, range: 62, cone: 0.52 },
           { dmg: 0.6, rate: 5, range: 67, cone: 0.52 },
           { dmg: 0.8, rate: 5, range: 72, cone: 0.52 }]
       },
       // Tesla: fulmine istantaneo che salta fino a CHAIN_MAX nemici, ognuno entro `chain` dal precedente
       tesla: {
         name: 'Tesla', kind: 'chain', levels: [
-          { dmg: 1, rate: 0.7, range: 100, chain: 58 },
-          { dmg: 2, rate: 0.75, range: 108, chain: 62 },
-          { dmg: 3, rate: 0.8, range: 116, chain: 66 }]
+          { dmg: 2, rate: 0.55, range: 100, chain: 58 },
+          { dmg: 3, rate: 0.62, range: 108, chain: 62 },
+          { dmg: 5, rate: 0.68, range: 116, chain: 66 }]
       }
     },
     // colore per HP attuale: verde, blu, rosso, viola, oro
@@ -1151,7 +1153,8 @@ const Rules = (function () {
       hit.push(best); cur = best;
     }
     ev && ev.push({ type: 'chain', spot: t.spot, level: t.level, pts: hit.map(e => [Math.round(e.x * 10) / 10, Math.round(e.y * 10) / 10]), ids: hit.map(e => e.id) });
-    for (const e of hit) damage(s, e, L.dmg, ev);
+    let dmg = L.dmg;
+    for (const e of hit) { damage(s, e, e.boss || e.zep ? dmg * C.CHAIN_BIG_MUL : dmg, ev); dmg *= C.CHAIN_FALLOFF; }
     return hit;
   }
 

@@ -19,7 +19,13 @@ function rng(seed) {
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-const OWNED = { 1: ['cannone'], 2: ['cannone', 'catapulta'], 3: ['cannone', 'catapulta', 'mago'], 4: ['cannone', 'catapulta', 'mago'], 5: ['cannone', 'catapulta', 'mago'], 6: ['cannone', 'catapulta', 'mago'] };
+// squadra del giocatore tipico: Tesla (220) e Lanciafiamme (160) costano più di un mondo vinto,
+// quindi nei mondi 1–5 di solito non ci sono; al Mondo 6 ha messo da parte per il Lanciafiamme.
+const OWNED = { 1: ['cannone'], 2: ['cannone', 'catapulta'], 3: ['cannone', 'catapulta', 'mago'], 4: ['cannone', 'catapulta', 'mago'], 5: ['cannone', 'catapulta', 'mago'], 6: ['cannone', 'catapulta', 'mago', 'fiamma'] };
+// "con tutte le torri": la squadra più forte da 4 (misura quanto le torri nuove rendono facile il gioco)
+const ALL_TEAM = (process.env.SIM_ALL || 'cannone,catapulta,fiamma,tesla').split(',');
+// esplorazione: SIM_TEAM=tesla → tutte le righe con quella squadra (es. un bambino che sceglie sempre la Tesla)
+if (process.env.SIM_TEAM) for (const k in OWNED) OWNED[k] = process.env.SIM_TEAM.split(',');
 
 // gioca una sola ondata (fase preparazione + marcia). Ritorna lo stato finale.
 function playWave(s, R, acc, T, opts) {
@@ -44,9 +50,9 @@ function playWave(s, R, acc, T, opts) {
   return s;
 }
 
-function playMondo(m, acc, T, seed, allowRetry) {
+function playMondo(m, acc, T, seed, allowRetry, team) {
   const R = rng(seed);
-  const s = Rules.newRun(m, { owned: OWNED[m] });
+  const s = Rules.newRun(m, { owned: team || OWNED[m] });
   let retries = 0, lostAt = 0;
   while (s.wave < C.WAVES) {
     playWave(s, R, acc, T, {});
@@ -132,6 +138,20 @@ for (let m = 1; m <= 6; m++) {
   console.log(`  Mondo ${m}: ${out.join('  ')}`);
 }
 
+// con tutte le torri (squadra ALL_TEAM), mondi 4–6 a 90%/6s
+console.log(`\nCon tutte le torri (squadra ${ALL_TEAM.join(', ')}), 90%/6s:`);
+const allRows = {};
+for (let m = 4; m <= 6; m++) {
+  if (ONLY && ONLY.indexOf(m) < 0) continue;
+  let wins = 0; const lost = [];
+  for (let i = 0; i < N; i++) {
+    const r = playMondo(m, 0.9, 6, 1000 * m + i * 7919 + 90 * 31 + 6, false, ALL_TEAM);
+    if (r.win) { wins++; lost.push(r.heartsLost); }
+  }
+  allRows[m] = wins / N;
+  console.log(`  ${m}    90%   6    ${pct(wins / N)}      ${lost.length ? median(lost) : '-'} cuori persi (mediana)`);
+}
+
 const m1 = rows.find(r => r.m === 1 && r.acc === 0.8 && r.T === 6);
 const m6 = rows.find(r => r.m === 6 && r.acc === 0.9 && r.T === 6);
 if (!m1 || !m6) process.exit(0);
@@ -139,4 +159,9 @@ const ok1 = m1.win >= 0.95 && m1.lostMed <= 3;
 const ok6 = m6.win >= 0.55 && m6.win <= 0.75;
 console.log(`\nObiettivo Mondo 1 (80%, 6s): vince ≥95% e perde ≤3 cuori → ${pct(m1.win)} vittorie, ${m1.lostMed} cuori persi (mediana) ${ok1 ? '✓' : '✗'}`);
 console.log(`Obiettivo Mondo 6 (90%, 6s): vince ~60–70% al primo colpo → ${pct(m6.win)} ${ok6 ? '✓' : '✗'}`);
-if (!(ok1 && ok6)) process.exitCode = 1;
+let okAll = true;
+if (allRows[6] !== undefined) {
+  okAll = allRows[6] <= 0.92;
+  console.log(`Obiettivo Mondo 6 con tutte le torri (90%, 6s): non oltre ~90% → ${pct(allRows[6])} ${okAll ? '✓' : '✗'}`);
+}
+if (!(ok1 && ok6 && okAll)) process.exitCode = 1;
