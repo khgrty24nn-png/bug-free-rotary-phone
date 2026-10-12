@@ -3,6 +3,7 @@ import { loadPure } from './load.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { Rules, Questions } = loadPure();
@@ -319,6 +320,20 @@ ok(C.LOOKS.cavalieri.reach < C.LOOKS.astronauti.reach && C.LOOKS.cavalieri.dmg >
   ok(s.look === 'cavalieri' && s.towers.every(t => t.units && t.units.length === C.TOWERS.caserma.levels[t.level - 1].units), 'riprova: i soldatini escono di nuovo');
   ok(JSON.stringify(Rules.persistentPart(s).towers).indexOf('units') < 0, 'i soldatini non finiscono nel salvataggio');
   void spot;
+}
+
+// 6. disegni delle frazioni: mai misure negative (una tavoletta da 13 pezzi dava width="-2.3" e un errore in console)
+{
+  const Art = new Function(readFileSync(join(here, '..', 'src', '50-sprites.js'), 'utf8') + '; return Art;')();
+  let bad = 0;
+  for (const shape of ['pizza', 'bar', 'choco']) for (let parts = 2; parts <= 16; parts++) for (let sh = 1; sh < parts; sh++)
+    if (/(width|height|r)="-/.test(Art.pic({ shape, parts, shaded: sh }))) bad++;
+  const R = rng(555);
+  for (let i = 0; i < 3000; i++) {
+    const q = Questions.make(5, R, {});
+    for (const pic of [q.visual && q.visual.pic].concat(q.options.map(o => o.pic)).filter(Boolean)) if (/(width|height|r)="-/.test(Art.pic(pic))) bad++;
+  }
+  ok(!bad, 'disegni delle frazioni senza misure negative: ' + bad);
 }
 
 if (fails) { console.log(`\n${fails} test falliti`); process.exit(1); }

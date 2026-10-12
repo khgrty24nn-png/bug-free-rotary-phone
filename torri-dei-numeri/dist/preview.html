@@ -2023,7 +2023,9 @@ const Art = (function () {
     let k = 0;
     for (let i = 0; i < r; i++) for (let j = 0; j < c; j++, k++) {
       s += `<rect x="${(j * cw).toFixed(1)}" y="${(i * cw).toFixed(1)}" width="${cw.toFixed(1)}" height="${cw.toFixed(1)}" rx="3" fill="${k < shaded ? '#7b4321' : '#f4ead2'}" stroke="#3d1f0e" stroke-width="2.5"/>`;
-      if (k < shaded) s += `<rect x="${(j * cw + 5).toFixed(1)}" y="${(i * cw + 5).toFixed(1)}" width="${(cw - 10).toFixed(1)}" height="${(cw - 10).toFixed(1)}" rx="2" fill="#9a5a30"/>`;
+      // quadratino interno: con tavolette strette (es. 13 pezzi in fila) il bordo si riduce, mai misure negative
+      const pad = Math.min(5, cw / 5);
+      if (k < shaded) s += `<rect x="${(j * cw + pad).toFixed(1)}" y="${(i * cw + pad).toFixed(1)}" width="${(cw - 2 * pad).toFixed(1)}" height="${(cw - 2 * pad).toFixed(1)}" rx="2" fill="#9a5a30"/>`;
     }
     return s + '</svg>';
   }

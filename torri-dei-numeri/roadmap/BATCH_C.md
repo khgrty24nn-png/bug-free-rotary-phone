@@ -50,4 +50,45 @@ If they're missing, stop and tell the user.
 4. Commit and push.
 
 ## Notes from batch B
-_(The batch B session fills this in before finishing.)_
+Batch B shipped as v1.2 (see `CHANGELOG.md` and `CLAUDE.md` → "Caserma"). Things that matter for Mondo 7 and the Mega-Boss:
+
+**Branches**: batch A lives on `claude/sharp-edison-3xj9x3` (on top of `claude/hopeful-hamilton-lxrr8r`); batch B was built on
+top of batch A on `claude/funny-cannon-wst27f`. If `torri-dei-numeri/` or v1.2 is missing on your branch, merge from there.
+
+**Rules (`40-rules.js`)**
+- Tower kinds now: `bullet`, `lob`, `magic`, `chain`, `flame`, `units` (Caserma). The tower loop in `step()` sends `units` to
+  `unitsTick()` *before* the `findTarget()` path; `advance()` also calls `walkUnits()` in `build`/`cleared` phases
+  (soldiers walk, no attacks). Keep that early branch if you add new kinds.
+- `C.TOWER_ORDER` is now `[cannone, catapulta, mago, fiamma, tesla, caserma]` (6 towers; team still `TEAM_MAX` = 4).
+- `rallyPoint(mp, spot, range)` caches on `mp.rally` (the cached map object from `getMap`). It needs the path to have an
+  on-screen point (margin 8) within the range; otherwise it falls back to the nearest on-screen path point.
+  **For the new Mondo 7 map, check that every spot has a sensible rally** (the unit test "rally sul percorso…" loops
+  `m = 1..6`: extend it to 7).
+- Units hit the **nearest** enemy within `C.LOOKS[look].reach + bulk(e)` (knights 19, astronauts 45) with instant `damage()`.
+  For the Mega-Boss, give it a larger `bulk()` (boss is 18) or knights will only reach it at its centre. `bulk()` is also
+  used by Tesla jumps and tower ranges.
+- Units never die and are not saved (`persistentPart` keeps spot/type/level only); after Riprova/Continua they walk out
+  of the door again. `s.look` comes from `newRun(m, { look })` = `SAVE.caserma`, not from the snapshot.
+- Events: `strike` {spot, i, look, x, y, face, tx, ty, id}, `unitOut` {spot, i}.
+
+**Save**
+- `SAVE_VERSION` is 3 (`caserma: 'cavalieri' | 'astronauti'`). For `unlocked: 7` bump to 4 and add a `(raw.v || 0) < 4`
+  block plus a migration scenario (templates in `tests/play.mjs` → "migrazioni": "save v1.1 senza aspetto della Caserma").
+  Remember `migrate()` still clamps `unlocked` to 1..6 and medals to mondi 1..6.
+
+**UI / tests**
+- Garage cards now have `data-id` (`#garage .item[data-id="tesla"] .btn`): no more positional `nth=` in play tests.
+  The look toggle is `#caserma-looks .look-btn[data-look=…]`.
+- `.team` is 3 columns under 620 px, 6 above. With 7 mondi nothing changes there.
+- Test API: `live()` now also has `units` (soldier nodes) and `strikes` (sword arcs + ray beams on screen).
+- Play test waits up to ~40 s for enemies to reach the rally point (it's the furthest point in range, so they get there late).
+
+**Balance (sim, 400 games/row)**
+- Typical rows unchanged from v1.1: Mondo 1 80%/6s 100% wins, median 0 hearts lost; Mondo 6 90%/6s 65%.
+- "Con tutte le torri" now has three rows (`ALL_TEAMS` in `tests/sim.mjs`): cannone+catapulta+fiamma+tesla 78%,
+  catapulta+fiamma+tesla+caserma 66% (cavalieri) / 63% (astronauti). The target check uses the best row.
+- Caserma alone (`SIM_TEAM=caserma`, `SIM_LOOK=astronauti`) at Mondo 6 90%: ~75% both looks; at 80%: knights ~48%, astronauts ~24%.
+- The look balance is sensitive: knights `reach 19 / dmg ×1.3`, astronauts `reach 45 / dmg ×0.78`. Moving reach by 1–2 swings
+  the 90% row by ~20 points. Re-check both looks with the sim if you touch `bulk()`, enemy speed or the Caserma levels.
+- For Mondo 7 "all towers", the typical owner probably has the Caserma: add it to the Mondo 7 ownership and run both looks.
+- No skins for Lanciafiamme/Tesla/Caserma yet.

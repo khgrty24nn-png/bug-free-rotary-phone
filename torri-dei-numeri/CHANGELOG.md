@@ -1,5 +1,43 @@
 # Novità
 
+## v1.2 — La Caserma: cavalieri e astronauti (ottobre 2026)
+
+Ciao Paolo! Arriva una torre nuova, con i due aspetti decisi insieme a Filippo.
+
+**La Caserma** (180 bulloni, nel Garage)
+- Non spara: è una casetta con la porta da cui **escono dei soldatini**. Corrono fino a una bandierina gialla
+  sul percorso (il punto più avanti che la Caserma riesce a raggiungere) e lì combattono i mostriciattoli più vicini.
+- Livello 1: 2 soldatini. Livello 2: ne esce un terzo dalla porta. Livello 3: sempre 3, ma più forti e più veloci.
+- **I soldatini non muoiono mai** e non bloccano i palloncini: se un mostriciattolo gli passa addosso, fanno solo
+  un saltello. Niente di triste per i soldati di Filippo.
+- Camminano muovendo le gambe e da fermi "respirano"; con il movimento ridotto stanno fermi.
+
+**Cavalieri o astronauti: sceglie Filippo**
+- Comprando la Caserma si sbloccano tutti e due. Nel Garage, sotto le torri, c'è il riquadro
+  **"Soldati della Caserma"** con due tasti grandi: Cavalieri (elmo, scudo e spada) o Astronauti (casco tondo,
+  zaino e pistola a raggi). La scelta resta salvata.
+- Non è solo il vestito: **i cavalieri colpiscono forte da vicino** (fendente di spada), **gli astronauti sparano
+  da lontano** (raggio azzurro) ma fanno un po' meno male. Anche la casetta cambia: tetto rosso e bandiera con le
+  spade per i cavalieri, cupola e bandiera con il pianeta per gli astronauti.
+- Alla precisione di 9 risposte su 10 i due aspetti si equivalgono; a 8 su 10 i cavalieri vanno un po' meglio.
+
+**La squadra**
+- Ora le torri sono 6, quindi la scelta della squadra è su due righe (sul telefono tre per riga). Sempre al massimo 4.
+- La Caserma appena comprata entra da sola in squadra se c'è posto.
+- I salvataggi della v1.1 funzionano: i soldatini partono come cavalieri.
+
+**Corretto**
+- Mondo 5: ogni tanto una delle risposte era una tavoletta di cioccolata da 11 o 13 pezzi in fila, e i quadratini
+  colorati venivano disegnati male. Ora si vedono bene.
+
+**Bilanciamento (simulazione, 400 partite per riga)**
+- Le squadre tipiche non cambiano: Mondo 1 (8 su 10, una risposta ogni ~6 s) vince sempre perdendo in mediana 0 cuori;
+  Mondo 6 a 9 su 10 vince al primo colpo il 65% delle volte.
+- Solo Caserme al Mondo 6 (9 su 10): circa 75% con tutti e due gli aspetti, tra il Cannone da solo (~47%) e il
+  Lanciafiamme da solo (~89%). È una buona torre, non quella che rende tutto facile.
+- Con le torri nuove in squadra (Catapulta, Lanciafiamme, Tesla, Caserma) il Mondo 6 a 9 su 10 si vince il 63–66% delle volte;
+  la squadra più forte resta Cannone, Catapulta, Lanciafiamme e Tesla (78%).
+
 ## v1.1 — Tesla, Lanciafiamme, Zeppelin e la squadra (ottobre 2026)
 
 Ciao Paolo! Ecco le cose che Filippo aveva chiesto.
