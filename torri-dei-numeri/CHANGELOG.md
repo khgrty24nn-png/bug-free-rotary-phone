@@ -1,5 +1,39 @@
 # Novità
 
+## v1.1 — Tesla, Lanciafiamme, Zeppelin e la squadra (ottobre 2026)
+
+Ciao Paolo! Ecco le cose che Filippo aveva chiesto.
+
+**Due torri nuove nel Garage**
+- **Torre Tesla** (220 bulloni): una bobina con una sfera luminosa. Spara un fulmine al mostro più avanti
+  che poi **salta su altri 4 mostri vicini** (5 in tutto). Ogni salto fa un po' meno male del precedente,
+  e il fulmine fa un po' di più a boss e Zeppelin. È la torre "da fine gioco".
+- **Lanciafiamme** (160 bulloni): corto raggio, brucia **tutti i mostri nel cono davanti a sé**.
+  Fortissimo nelle curve; con il movimento ridotto le fiamme diventano un cono fermo.
+- Tutte e due hanno 3 livelli con i pallini d'oro, come le altre.
+
+**Zeppelin**
+- Un dirigibile con le pinne, le strisce e gli occhioni, che gira seguendo la strada. È lento ma ha tanta vita:
+  quando scoppia ("POP!") **escono 4–6 mostriciattoli**. Se entra nel castello costa 2 cuori (il boss resta 3).
+- Arriva a metà avventura: uno nell'ondata 8 e due nella 9 del Mondo 1, di più dal Mondo 2. Mai nelle ondate 1–3.
+  Ogni Zeppelin prende il posto di qualche palloncino normale, così le ondate non diventano troppo lunghe.
+
+**La tua squadra**
+- Prima di ogni mondo, sotto "La tua squadra", Filippo tocca le torri da portare: **fino a 4**.
+  In partita compaiono solo quelle (nei chip "Prossima torre" e nella rotazione automatica).
+- Il gioco ricorda l'ultima squadra. Una torre appena comprata entra da sola in squadra se c'è posto.
+- I salvataggi della v1.0 funzionano: la prima volta la squadra sono le torri che ha già.
+
+**Bulloni**: non ho aggiunto bonus. Un mondo vinto la prima volta dà circa 100 bulloni e uno rigiocato 70–100,
+quindi il Lanciafiamme arriva dopo un paio di partite e la Tesla dopo due o tre: un bel traguardo, non un muro.
+
+**Bilanciamento (simulazione)**
+- Mondo 1 (8 giuste su 10, una risposta ogni ~6 s, solo Cannone): vince sempre, perdendo in mediana 0 cuori.
+- Mondo 6 (9 su 10): vince al primo colpo il 65% delle volte. Con tutte le torri nuove in squadra il 78%:
+  aiutano, ma non rendono il gioco banale.
+- Da sapere: se Filippo sceglie **sempre la Tesla** per ogni piazzola, il Mondo 6 diventa molto più facile
+  (a 9 su 10 vince quasi sempre). Con la rotazione normale e squadre miste resta impegnativo.
+
 ## v1.0 — prima versione (ottobre 2026)
 
 Ciao Paolo! Ecco cosa c'è nella prima versione di *Le Torri dei Numeri*.

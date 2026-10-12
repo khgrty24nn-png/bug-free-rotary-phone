@@ -21,7 +21,7 @@ src/80-result.js     Results: vittoria/medaglia, "Riprova"
 src/85-ui.js         UI: home, mondi, setup, garage (SHOP), trofei (BADGES), papà
 src/90-boot.js       avvio + API di test (solo se window.__TDN_TEST__ === true)
 tests/unit.mjs       mappe, 18.000 domande generate, regole base (node, niente browser)
-tests/play.mjs       Playwright: gioca davvero, screenshot in tests/screens/, migrazioni, no-storage
+tests/play.mjs       Playwright: gioca davvero, screenshot in tests/screens/ (anche phone-tesla/-flame/-zeppelin), migrazioni, no-storage
 tests/sim.mjs        simulazione di bilanciamento sulle regole vere
 tests/maps.mjs       controllo geometria piazzole/percorso
 ```
@@ -59,7 +59,18 @@ Tutti i `.js` finiscono in **una sola IIFE strict** (ordine = nome file). Niente
   Piazzole aperte per ondata: 4,5,6,7,8… Si costruisce tutto, poi si potenzia sempre la torre col livello più basso.
 - Tutto al massimo → ogni risposta +1 bullone, ogni 5 un **bombardamento** (scoppia tutti i normali, 20% al boss).
 - **Super Fulmine**: si carica con 12 risposte giuste (non si scarica mai con gli errori), Filippo lo usa quando vuole: −40% vita a tutti.
-- Torri: Cannone (base), Catapulta (splash, arco), Mago (raggio = tutta la mappa, debole). Bersaglio: sempre il mostro più avanti.
+- Torri (`C.TOWER_ORDER`): Cannone (base), Catapulta (splash, arco), Mago (raggio = tutta la mappa, debole),
+  **Lanciafiamme** `fiamma` (kind `flame`: cono `cone` rad, colpi ogni 0,2 s a tutti nel cono, `inCone()`),
+  **Tesla** `tesla` (kind `chain`: istantanea, `zapChain()` salta fino a `CHAIN_MAX`=5 nemici entro `chain` dal precedente,
+  danno ×`CHAIN_FALLOFF` a ogni salto, ×`CHAIN_BIG_MUL` su boss/Zeppelin). Bersaglio: sempre il mostro più avanti.
+  Eventi: `fire` (proiettili), `chain` {pts, ids}, `flame` {spot, ang, n}; `hurt.burn` = danno da fuoco (niente lampo bianco).
+- **Squadra**: nel setup Filippo sceglie fino a `C.TEAM_MAX`=4 torri possedute (`SAVE.team`, `teamFor()`/`cleanTeam()` in 30-core).
+  `Rules.newRun(m, { owned: squadra })`: rotazione e chip solo con quelle (il Cannone non è più obbligatorio).
+- **Zeppelin** (`e.zep`): da `waveSpec`/`zepCount()`, mai ondate 1–3 né boss; Mondo 1 solo ondate 8 (1) e 9 (2).
+  Prende il posto di `ZEP_REPLACE` normali, vita `ZEP_HP_MUL`×media, velocità ×0,75, entra = −`ZEP_LEAK` (2) cuori.
+  Quando scoppia, `releaseKids()` mette 4–6 figli (`e.kid`, vita `ZEP_KID_HP`×leggeri) in `s.born`, che `cleanup()`
+  sposta in `s.enemies`: non contano per `MAX_LIVE` e nessun ciclo in corso li colpisce nello stesso istante.
+  `bulk(e)` = raggio extra di boss/Zeppelin per mira, colpi e catena.
 - Colore nemico = vita attuale (verde→blu→rosso→viola→oro), cambia mentre lo colpisci (strati come Bloons).
 - Boss alle ondate 5 e 10, costa 3 cuori se entra nel castello.
 
@@ -67,7 +78,12 @@ Tutti i `.js` finiscono in **una sola IIFE strict** (ordine = nome file). Niente
 
 Tutte le costanti in `C` dentro `src/40-rules.js`. I moltiplicatori `C.MONDI[m].hp` sono tarati con la sim perché le mappe
 hanno lunghezze diverse (Neve 900, Vulcano 1320). La difficoltà di ogni mondo entra gradualmente (`ramp` in `waveSpec`).
-Obiettivi verificati dalla sim: Mondo 1 a 80%/6 s vince ~100% perdendo ≤3 cuori (mediana 0); Mondo 6 a 90%/6 s vince ~65–70% al primo colpo.
+Obiettivi verificati dalla sim (v1.1): Mondo 1 a 80%/6 s vince 100% perdendo ≤3 cuori (mediana 0); Mondo 6 a 90%/6 s vince ~65% al primo colpo;
+**con tutte le torri** (riga dedicata, squadra `SIM_ALL`, default cannone+catapulta+fiamma+tesla) Mondo 6 a 90% ≤ ~90% (oggi ~78%).
+Squadra tipica in `OWNED` di `tests/sim.mjs`: il Lanciafiamme solo al Mondo 6, la Tesla mai (costa 220).
+Esplorare una squadra: `SIM_TEAM=tesla SIM_QUICK=1 SIM_ONLY=6 node tests/sim.mjs 150`.
+Limite noto: con **solo Tesla** (scelta a mano a ogni piazzola) il Mondo 6 a 90% sale a ~99% (a 80%: ~70% contro ~20% tipico).
+Abbassarla di più (rate, raggio, salti) rende peggiori le squadre miste contro i boss del Mondo 1; la leva più pulita resta `rate`.
 Limite noto: il controllo "le torri reggono da sole" (≤2 cuori senza rispondere in marcia) vale per i mondi 1–3;
 nelle ultime ondate dei mondi 4–6 rispondere durante la marcia conta davvero (è lì che sono "impegnativi").
 
@@ -77,6 +93,8 @@ Chiave **`torri-dei-numeri-v1`** (mai toccare `corsa-dei-robot-v1`). Ogni access
 `migrate()` ricostruisce sempre da `DEFAULT_SAVE` e copia solo campi validi. Se cambia il formato: alza `SAVE_VERSION`,
 aggiungi un blocco `if ((raw.v || 0) < N)` in `migrate()` e uno scenario nella sezione "migrazioni" di `tests/play.mjs`.
 `SAVE.run` = partita in corso (snapshot a inizio ondata) → pulsante "Continua" in home.
+`SAVE_VERSION` = 2 (v1.1: campo `team`; i salvataggi v1 hanno squadra vuota = tutte le torri possedute, max 4).
+Lo snapshot di una partita contiene `owned` = la squadra di allora: "Continua" usa quella, non quella del setup.
 
 ## Convenzioni
 

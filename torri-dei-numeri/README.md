@@ -20,7 +20,8 @@ Il file da giocare è **`dist/torri-dei-numeri.html`**: è un frammento HTML pro
 | 5 | Spazio | Frazioni disegnate: pizze, barrette, cioccolata |
 | 6 | Vulcano | Problemi a uno e due passaggi |
 
-Vincere un mondo sblocca il successivo. I bulloni guadagnati si spendono nel **Garage** (Catapulta, Mago, aiuti di partenza, stili).
+Vincere un mondo sblocca il successivo. I bulloni guadagnati si spendono nel **Garage** (Catapulta, Mago, Lanciafiamme, Torre Tesla, aiuti di partenza, stili).
+Prima di ogni mondo si sceglie **la squadra**: fino a 4 torri da portare in battaglia.
 La pagina **Per papà** mostra la precisione per argomento, per tabellina e le tabelline da ripassare.
 
 ## Sviluppo
