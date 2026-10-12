@@ -29,7 +29,7 @@ const Rules = (function () {
     RETRY_BONUS: 2,                    // ogni Riprova della stessa ondata: +2 risposte di preparazione
     BOMB_EVERY: 5, BOMB_BOSS_FRAC: 0.2, BOMB_ZEP_FRAC: 0.5, // bombardamento ogni 5 risposte "in più"
     BOLTS: { wave: 3, boss: 10, surplus: 1, winFirst: 25, winReplay: 10, gold: 10 },
-    TOWER_ORDER: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla'],
+    TOWER_ORDER: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla', 'caserma'],
     TOWERS: {
       cannone: {
         name: 'Cannone', kind: 'bullet', levels: [
@@ -62,8 +62,23 @@ const Rules = (function () {
           { dmg: 2, rate: 0.55, range: 100, chain: 58 },
           { dmg: 3, rate: 0.62, range: 108, chain: 62 },
           { dmg: 5, rate: 0.68, range: 116, chain: 66 }]
+      },
+      // Caserma: non spara, manda `units` soldatini al punto di raccolta (rally) sul percorso.
+      // range = dove cerca il rally; dmg/rate per soldatino (× C.LOOKS[look].dmg); walk = passo
+      caserma: {
+        name: 'Caserma', kind: 'units', levels: [
+          { units: 2, dmg: 1.4, rate: 1.0, range: 75, walk: 34 },
+          { units: 3, dmg: 2, rate: 1.1, range: 82, walk: 34 },
+          { units: 3, dmg: 3.2, rate: 1.35, range: 90, walk: 48 }]
       }
     },
+    // i due aspetti dei soldatini della Caserma (scelti nel Garage): cambiano portata e danno
+    LOOKS: {
+      cavalieri: { reach: 19, dmg: 1.3 },   // spada: da vicino, forte
+      astronauti: { reach: 45, dmg: 0.78 }    // pistola a raggi: da lontano, un po' meno
+    },
+    UNIT_DOOR: 10,                     // i soldatini escono dalla porta, sotto la Caserma
+    UNIT_BUMP_R: 9, UNIT_BUMP_T: 0.3,  // un palloncino che passa li fa solo saltellare
     // colore per HP attuale: verde, blu, rosso, viola, oro
     TIER_MAX: [6, 14, 30, 60, Infinity],
     // bilanciamento per mondo: moltiplicatori di HP e numero nemici
@@ -231,6 +246,7 @@ const Rules = (function () {
       buildLeft: 0, spotsOpen: 0, nextId: 1, boltsRun: 0, snap: null, retries: 0, born: []
     };
     s.nextType = s.owned[0];
+    s.look = C.LOOKS[opts.look] ? opts.look : 'cavalieri';
     if (opts.freeTower) {
       const m = getMap(mondo);
       s.towers.push(mkTower(m.order[0], 'cannone'));
@@ -479,6 +495,91 @@ const Rules = (function () {
     return Math.abs(da) <= L.cone + Math.asin(Math.min(1, r / dist));
   }
 
+  /* ---------- Caserma: soldatini ---------- */
+  // punto di raccolta: il punto del percorso, dentro il raggio e sullo schermo, più avanti lungo il percorso
+  function rallyPoint(mp, spot, range) {
+    const key = spot + ':' + range;
+    if (!mp.rally) mp.rally = {};
+    if (mp.rally[key]) return mp.rally[key];
+    const sp = mp.spots[spot];
+    let best = null, near = null, nd = Infinity;
+    for (let d = 0; d <= mp.path.total; d += 2) {
+      const p = posAt(mp.path, d);
+      if (p.x < 8 || p.x > C.VIEW_W - 8 || p.y < 8 || p.y > C.VIEW_H - 8) continue;
+      const dd = Math.hypot(p.x - sp.x, p.y - sp.y);
+      if (dd <= range) best = { x: p.x, y: p.y, ang: p.ang, d };
+      if (dd < nd) { nd = dd; near = { x: p.x, y: p.y, ang: p.ang, d }; }
+    }
+    mp.rally[key] = best || near;
+    return mp.rally[key];
+  }
+
+  // posto del soldatino i attorno al rally: due affiancati, il terzo un passo verso i mostri
+  const SLOTS = [[0, -8], [0, 8], [-11, 0]];
+  function unitSlot(rp, i) {
+    const [a, b] = SLOTS[i % SLOTS.length];
+    const c = Math.cos(rp.ang), sn = Math.sin(rp.ang);
+    return { x: rp.x + c * a - sn * b, y: rp.y + sn * a + c * b };
+  }
+
+  // crea i soldatini che mancano (all'inizio e dopo un potenziamento): escono dalla porta
+  function ensureUnits(s, t, L, mp, ev) {
+    if (!t.units) t.units = [];
+    const sp = mp.spots[t.spot];
+    while (t.units.length < L.units) {
+      const i = t.units.length;
+      t.units.push({ i, x: sp.x, y: sp.y + C.UNIT_DOOR, cd: 0, walk: true, face: 1, bump: 0 });
+      ev && ev.push({ type: 'unitOut', spot: t.spot, i });
+    }
+  }
+
+  // muove i soldatini verso il loro posto e, se fight, attacca il nemico più vicino a portata.
+  // I soldatini non bloccano i palloncini e non muoiono mai.
+  function unitsTick(s, t, L, mp, dt, ev, fight) {
+    ensureUnits(s, t, L, mp, ev);
+    const look = C.LOOKS[s.look] || C.LOOKS.cavalieri;
+    const rp = rallyPoint(mp, t.spot, L.range);
+    t.ang = rp.ang;
+    for (const u of t.units) {
+      const slot = unitSlot(rp, u.i);
+      const dx = slot.x - u.x, dy = slot.y - u.y, dist = Math.hypot(dx, dy), stepLen = L.walk * dt;
+      if (dist > 1e-6) {
+        if (dist <= stepLen) { u.x = slot.x; u.y = slot.y; } else { u.x += dx / dist * stepLen; u.y += dy / dist * stepLen; }
+        if (Math.abs(dx) > 0.3) u.face = dx > 0 ? 1 : -1;
+      }
+      u.walk = dist > stepLen;
+      if (u.bump > 0) u.bump = Math.max(0, u.bump - dt);
+      if (!fight) continue;
+      u.cd -= dt;
+      let best = null, bd = Infinity;
+      for (const e of s.enemies) {
+        if (!e.alive || !onScreen(e)) continue;
+        const dd = dist2(e, u);
+        const br = C.UNIT_BUMP_R + bulk(e);
+        if (!u.bump && dd <= br * br) u.bump = C.UNIT_BUMP_T;
+        if (u.walk || e.hp - e.pending <= 0) continue;
+        const r = look.reach + bulk(e);
+        if (dd <= r * r && dd < bd) { bd = dd; best = e; }
+      }
+      if (!best) { if (u.cd < 0) u.cd = 0; continue; }
+      u.face = best.x >= u.x ? 1 : -1;
+      if (u.cd <= 0) {
+        ev && ev.push({ type: 'strike', spot: t.spot, i: u.i, look: s.look, x: u.x, y: u.y, face: u.face, tx: best.x, ty: best.y, id: best.id });
+        damage(s, best, L.dmg * look.dmg, ev);
+        u.cd += 1 / L.rate;
+      }
+    }
+  }
+
+  // fuori dalla marcia (preparazione, fine ondata) i soldatini camminano soltanto
+  function walkUnits(s, dt, ev) {
+    const mp = getMap(s.mondo);
+    for (const t of s.towers) {
+      const def = C.TOWERS[t.type];
+      if (def.kind === 'units') unitsTick(s, t, def.levels[t.level - 1], mp, dt, ev, false);
+    }
+  }
+
   function findTarget(s, t, L, mp) {
     const sp = mp.spots[t.spot];
     let best = null;
@@ -539,6 +640,7 @@ const Rules = (function () {
     // torri
     for (const t of s.towers) {
       const def = C.TOWERS[t.type], L = def.levels[t.level - 1];
+      if (def.kind === 'units') { unitsTick(s, t, L, mp, dt, ev, true); continue; }
       t.cd -= dt;
       const e = findTarget(s, t, L, mp);
       if (!e) { if (t.cd < 0) t.cd = 0; continue; }
@@ -608,6 +710,7 @@ const Rules = (function () {
 
   // avanza con passi piccoli per stabilità (anche a velocità x2)
   function advance(s, dt, ev) {
+    if (s.phase === 'build' || s.phase === 'cleared') { walkUnits(s, Math.min(dt, 0.25), ev); return; }
     let left = Math.min(dt, 0.25);
     while (left > 1e-6 && s.phase === 'march') {
       const h = Math.min(left, 1 / 60);
@@ -625,7 +728,7 @@ const Rules = (function () {
   }
 
   return {
-    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, tierOf, zepCount, inCone,
+    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, tierOf, zepCount, inCone, rallyPoint, unitSlot, walkUnits,
     newRun, beginWave, startMarch, retryWave, resumeRun, persistentPart, answer, nextAction, towerAt,
     superReady, useSuper, step, advance, medalFor, clone, cycleType
   };

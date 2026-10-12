@@ -22,8 +22,12 @@ function rng(seed) {
 // squadra del giocatore tipico: Tesla (220) e Lanciafiamme (160) costano più di un mondo vinto,
 // quindi nei mondi 1–5 di solito non ci sono; al Mondo 6 ha messo da parte per il Lanciafiamme.
 const OWNED = { 1: ['cannone'], 2: ['cannone', 'catapulta'], 3: ['cannone', 'catapulta', 'mago'], 4: ['cannone', 'catapulta', 'mago'], 5: ['cannone', 'catapulta', 'mago'], 6: ['cannone', 'catapulta', 'mago', 'fiamma'] };
-// "con tutte le torri": la squadra più forte da 4 (misura quanto le torri nuove rendono facile il gioco)
-const ALL_TEAM = (process.env.SIM_ALL || 'cannone,catapulta,fiamma,tesla').split(',');
+// aspetto dei soldatini della Caserma: SIM_LOOK=astronauti (default cavalieri)
+const LOOK = process.env.SIM_LOOK || 'cavalieri';
+// "con tutte le torri": squadre forti da 4 (misurano quanto le torri nuove rendono facile il gioco).
+// Una senza Caserma e una con la Caserma, provata con i due aspetti. SIM_ALL=a,b,c,d → solo quella.
+const ALL_TEAMS = process.env.SIM_ALL ? [[process.env.SIM_ALL.split(','), LOOK]]
+  : [[['cannone', 'catapulta', 'fiamma', 'tesla'], 'cavalieri'], [['catapulta', 'fiamma', 'tesla', 'caserma'], 'cavalieri'], [['catapulta', 'fiamma', 'tesla', 'caserma'], 'astronauti']];
 // esplorazione: SIM_TEAM=tesla → tutte le righe con quella squadra (es. un bambino che sceglie sempre la Tesla)
 if (process.env.SIM_TEAM) for (const k in OWNED) OWNED[k] = process.env.SIM_TEAM.split(',');
 
@@ -50,9 +54,9 @@ function playWave(s, R, acc, T, opts) {
   return s;
 }
 
-function playMondo(m, acc, T, seed, allowRetry, team) {
+function playMondo(m, acc, T, seed, allowRetry, team, look) {
   const R = rng(seed);
-  const s = Rules.newRun(m, { owned: team || OWNED[m] });
+  const s = Rules.newRun(m, { owned: team || OWNED[m], look: look || LOOK });
   let retries = 0, lostAt = 0;
   while (s.wave < C.WAVES) {
     playWave(s, R, acc, T, {});
@@ -138,18 +142,21 @@ for (let m = 1; m <= 6; m++) {
   console.log(`  Mondo ${m}: ${out.join('  ')}`);
 }
 
-// con tutte le torri (squadra ALL_TEAM), mondi 4–6 a 90%/6s
-console.log(`\nCon tutte le torri (squadra ${ALL_TEAM.join(', ')}), 90%/6s:`);
+// con tutte le torri (squadre ALL_TEAMS), mondi 4–6 a 90%/6s
 const allRows = {};
-for (let m = 4; m <= 6; m++) {
-  if (ONLY && ONLY.indexOf(m) < 0) continue;
-  let wins = 0; const lost = [];
-  for (let i = 0; i < N; i++) {
-    const r = playMondo(m, 0.9, 6, 1000 * m + i * 7919 + 90 * 31 + 6, false, ALL_TEAM);
-    if (r.win) { wins++; lost.push(r.heartsLost); }
+for (const [team, look] of ALL_TEAMS) {
+  const label = team.join(', ') + (team.indexOf('caserma') >= 0 ? ' — ' + look : '');
+  console.log(`\nCon tutte le torri (squadra ${label}), 90%/6s:`);
+  for (let m = 4; m <= 6; m++) {
+    if (ONLY && ONLY.indexOf(m) < 0) continue;
+    let wins = 0; const lost = [];
+    for (let i = 0; i < N; i++) {
+      const r = playMondo(m, 0.9, 6, 1000 * m + i * 7919 + 90 * 31 + 6, false, team, look);
+      if (r.win) { wins++; lost.push(r.heartsLost); }
+    }
+    allRows[m] = Math.max(allRows[m] || 0, wins / N);
+    console.log(`  ${m}    90%   6    ${pct(wins / N)}      ${lost.length ? median(lost) : '-'} cuori persi (mediana)`);
   }
-  allRows[m] = wins / N;
-  console.log(`  ${m}    90%   6    ${pct(wins / N)}      ${lost.length ? median(lost) : '-'} cuori persi (mediana)`);
 }
 
 const m1 = rows.find(r => r.m === 1 && r.acc === 0.8 && r.T === 6);
@@ -162,6 +169,6 @@ console.log(`Obiettivo Mondo 6 (90%, 6s): vince ~60–70% al primo colpo → ${p
 let okAll = true;
 if (allRows[6] !== undefined) {
   okAll = allRows[6] <= 0.92;
-  console.log(`Obiettivo Mondo 6 con tutte le torri (90%, 6s): non oltre ~90% → ${pct(allRows[6])} ${okAll ? '✓' : '✗'}`);
+  console.log(`Obiettivo Mondo 6 con tutte le torri (90%, 6s): non oltre ~90% (la squadra migliore) → ${pct(allRows[6])} ${okAll ? '✓' : '✗'}`);
 }
 if (!(ok1 && ok6 && okAll)) process.exitCode = 1;

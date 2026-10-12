@@ -209,5 +209,117 @@ function firstInRange(mondo, spot, r) {
   ok(s.owned.join() === 'mago,tesla', 'riprova: stessa squadra');
 }
 
+// arena che non finisce da sola: un nemico in coda molto più avanti nel tempo
+function arenaU(mondo, towers) { const s = arena(mondo, towers); s.queue = [{ at: 1e9, hp: 1, boss: false }]; return s; }
+// 5. Caserma: rally, soldatini, portata di cavalieri e astronauti (batch B)
+{
+  const K = C.TOWERS.caserma;
+  // rally: sul percorso, dentro il raggio, il punto più avanti (passo 2) — per ogni mappa, piazzola e livello
+  let bad = 0;
+  for (let m = 1; m <= 6; m++) {
+    const mp = Rules.getMap(m);
+    for (const sp of mp.spots) for (const L of K.levels) {
+      const rp = Rules.rallyPoint(mp, sp.i, L.range);
+      if (Rules.distToPath(mp.path, rp.x, rp.y) > 0.01) { bad++; console.log('  rally fuori dal percorso', m, sp.i); }
+      if (Math.hypot(rp.x - sp.x, rp.y - sp.y) > L.range + 1e-6) { bad++; console.log('  rally fuori raggio', m, sp.i, L.range); }
+      for (let d = rp.d + 2; d <= mp.path.total; d += 2) {
+        const p = Rules.posAt(mp.path, d);
+        if (p.x >= 8 && p.x <= 392 && p.y >= 8 && p.y <= 292 && Math.hypot(p.x - sp.x, p.y - sp.y) <= L.range) { bad++; console.log('  rally non è il più avanti', m, sp.i, d); break; }
+      }
+    }
+  }
+  ok(!bad, 'rally sul percorso, nel raggio, più avanti possibile');
+}
+{
+  // i soldatini escono dalla porta e raggiungono il loro posto attorno al rally; mai sovrapposti
+  const K = C.TOWERS.caserma, spot = Rules.getMap(1).order[0];
+  const s = arenaU(1, [[spot, 'caserma', 1]]);
+  const ev = [];
+  Rules.step(s, 1e-4, ev);
+  const t = s.towers[0], sp = Rules.getMap(1).spots[spot];
+  ok(t.units.length === 2 && ev.filter(e => e.type === 'unitOut').length === 2, 'livello 1: 2 soldatini');
+  ok(t.units.every(u => Math.hypot(u.x - sp.x, u.y - sp.y - C.UNIT_DOOR) < 1), 'escono dalla porta');
+  for (let k = 0; k < 6 * 60; k++) Rules.step(s, 1 / 60, []);
+  const rp = Rules.rallyPoint(Rules.getMap(1), spot, K.levels[0].range);
+  ok(t.units.every(u => { const sl = Rules.unitSlot(rp, u.i); return Math.hypot(u.x - sl.x, u.y - sl.y) < 1e-6 && !u.walk; }), 'arrivati al proprio posto');
+  ok(t.units.every(u => Math.hypot(u.x - rp.x, u.y - rp.y) <= 12), 'vicini al rally');
+  ok(Math.hypot(t.units[0].x - t.units[1].x, t.units[0].y - t.units[1].y) >= 10, 'non sovrapposti');
+  // potenziamento: un soldatino nuovo esce dalla porta; al livello 3 restano 3
+  t.level = 2;
+  const ev2 = [];
+  Rules.step(s, 1e-4, ev2);
+  ok(t.units.length === 3 && ev2.some(e => e.type === 'unitOut' && e.i === 2), 'livello 2: arriva il terzo');
+  ok(Math.hypot(t.units[2].x - sp.x, t.units[2].y - sp.y - C.UNIT_DOOR) < 1, 'il nuovo esce dalla porta');
+  t.level = 3; Rules.step(s, 1e-4, []);
+  ok(t.units.length === 3, 'livello 3: sempre 3 (più forti e veloci)');
+  ok(K.levels[2].dmg > K.levels[1].dmg && K.levels[2].walk > K.levels[1].walk && K.levels[2].rate > K.levels[1].rate, 'livello 3 più forte e veloce');
+  // in preparazione camminano (advance) ma non attaccano
+  const s2 = arenaU(1, [[spot, 'caserma', 1]]);
+  s2.phase = 'build';
+  Rules.advance(s2, 0.25, []);
+  ok(s2.towers[0].units.length === 2 && s2.towers[0].units[0].y !== sp.y + C.UNIT_DOOR, 'camminano anche in preparazione');
+}
+// arena con la Caserma e i soldatini già al loro posto
+function barracks(look, level) {
+  const spot = Rules.getMap(1).order[0];
+  const s = arenaU(1, [[spot, 'caserma', level || 1]]);
+  s.look = look;
+  for (let k = 0; k < 8 * 60; k++) Rules.step(s, 1 / 60, []);
+  return s;
+}
+// un nemico fermo sul percorso, a distanza r dal soldatino 0 (cercando all'indietro dal rally)
+function nearUnit(s, r) {
+  const t = s.towers[0], u = t.units[0];
+  const mp = Rules.getMap(1), rp = Rules.rallyPoint(mp, t.spot, C.TOWERS.caserma.levels[t.level - 1].range);
+  let d = rp.d;
+  while (d > 0) { const p = Rules.posAt(mp.path, d); if (Math.hypot(p.x - u.x, p.y - u.y) >= r) break; d -= 0.02; }
+  const e = put(s, d, { hp: 50, maxHp: 50 });
+  // gli altri soldatini fuori gioco, per misurare solo il primo
+  for (const o of t.units) if (o !== u) o.cd = 1e9;
+  return e;
+}
+for (const look of ['cavalieri', 'astronauti']) {
+  const R = C.LOOKS[look].reach;
+  // fuori portata: nessun colpo
+  const s1 = barracks(look); const far = nearUnit(s1, R + 4);
+  const ev1 = []; Rules.step(s1, 1e-4, ev1);
+  ok(!ev1.some(e => e.type === 'strike') && far.hp === 50, look + ': niente colpi fuori portata');
+  // dentro: colpisce, con il danno del suo aspetto
+  const s2 = barracks(look); const near = nearUnit(s2, R - 2);
+  const ev2 = []; Rules.step(s2, 1e-4, ev2);
+  const st = ev2.filter(e => e.type === 'strike');
+  ok(st.length === 1 && st[0].look === look && st[0].id === near.id, look + ': colpisce a portata');
+  ok(Math.abs(near.hp - (50 - C.TOWERS.caserma.levels[0].dmg * C.LOOKS[look].dmg)) < 1e-9, look + ': danno giusto');
+}
+ok(C.LOOKS.cavalieri.reach < C.LOOKS.astronauti.reach && C.LOOKS.cavalieri.dmg > C.LOOKS.astronauti.dmg, 'cavalieri: corti e forti; astronauti: lunghi e più deboli');
+{
+  // a metà strada tra le due portate: l'astronauta colpisce, il cavaliere no
+  const mid = (C.LOOKS.cavalieri.reach + C.LOOKS.astronauti.reach) / 2;
+  const a = barracks('astronauti'); nearUnit(a, mid); const ea = []; Rules.step(a, 1e-4, ea);
+  const k = barracks('cavalieri'); nearUnit(k, mid); const ek = []; Rules.step(k, 1e-4, ek);
+  ok(ea.some(e => e.type === 'strike') && !ek.some(e => e.type === 'strike'), 'astronauti arrivano più lontano dei cavalieri');
+}
+{
+  // i soldatini non spariscono mai: un'ondata vera con fughe e scoppi, Riprova compresa
+  const spot = Rules.getMap(6).order[0];
+  const s = Rules.newRun(6, { owned: ['caserma'], look: 'cavalieri' });
+  Rules.beginWave(s, []);
+  while (s.phase === 'build') Rules.answer(s, true, []);
+  let minUnits = Infinity, bounced = false;
+  for (let k = 0; k < 120 * 30 && s.phase === 'march'; k++) {
+    Rules.step(s, 1 / 30, []);
+    for (const t of s.towers) { minUnits = Math.min(minUnits, t.units ? t.units.length : 0); if (t.units && t.units.some(u => u.bump > 0)) bounced = true; }
+  }
+  ok(s.towers.length >= 3 && s.towers.every(t => t.units.length === C.TOWERS.caserma.levels[t.level - 1].units), 'tutti i soldatini ancora lì');
+  ok(minUnits >= 2, 'mai meno di 2 soldatini per caserma: ' + minUnits);
+  ok(bounced, 'i palloncini che passano li fanno solo saltellare');
+  ok(s.look === 'cavalieri' && Rules.newRun(1, { look: 'boh' }).look === 'cavalieri' && Rules.newRun(1, { look: 'astronauti' }).look === 'astronauti', 'aspetto valido');
+  s.hearts = 0; s.phase = 'over'; Rules.retryWave(s, []);
+  Rules.advance(s, 0.2, []);
+  ok(s.look === 'cavalieri' && s.towers.every(t => t.units && t.units.length === C.TOWERS.caserma.levels[t.level - 1].units), 'riprova: i soldatini escono di nuovo');
+  ok(JSON.stringify(Rules.persistentPart(s).towers).indexOf('units') < 0, 'i soldatini non finiscono nel salvataggio');
+  void spot;
+}
+
 if (fails) { console.log(`\n${fails} test falliti`); process.exit(1); }
 console.log('\nunit OK');
