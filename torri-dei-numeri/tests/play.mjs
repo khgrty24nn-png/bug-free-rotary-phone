@@ -170,19 +170,19 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
     await page.click('#scr-mondi .js-back');
     await page.click('#scr-home .js-garage');
     await tick(page, 200);
-    await page.click('#garage .item >> nth=0 >> .btn');
+    await page.click('#garage .item[data-id="catapulta"] .btn');
     await tick(page, 200);
     await shot(page, `${tag}-12-garage`);
     check(await page.evaluate(() => window.__tdn.save().owned.indexOf('catapulta') >= 0), 'catapulta comprata');
     // le torri nuove: Lanciafiamme e Tesla
-    await page.click('#garage .item >> nth=2 >> .btn');
-    await page.click('#garage .item >> nth=3 >> .btn');
+    await page.click('#garage .item[data-id="fiamma"] .btn');
+    await page.click('#garage .item[data-id="tesla"] .btn');
     await tick(page, 200);
     await shot(page, `${tag}-12b-garage-torri-nuove`);
     const own = await page.evaluate(() => ({ owned: window.__tdn.save().owned.join(), team: window.__tdn.save().team.join() }));
     check(own.owned === 'cannone,catapulta,fiamma,tesla', 'Lanciafiamme e Tesla comprati: ' + own.owned);
     check(own.team === 'cannone,catapulta,fiamma,tesla', 'torri nuove entrate in squadra: ' + own.team);
-    await page.click('#garage .item >> nth=10 >> .btn');
+    await page.click('#garage .item[data-id="occhiali"] .btn');
     check(await page.evaluate(() => window.__tdn.save().equipped.indexOf('occhiali') >= 0), 'stile comprato e attivo');
     await page.click('#scr-garage .js-back');
     await page.click('.js-trofei');
@@ -298,6 +298,77 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
   await ctx.close();
 }
 
+// ---- Caserma: comprata nel Garage, aspetto scelto lì, un'ondata con ciascun aspetto ----
+console.log('\n== Caserma');
+{
+  const seed = JSON.stringify({ v: 2, bolts: 400, unlocked: 2, owned: ['cannone', 'catapulta', 'mago'], team: ['cannone', 'catapulta', 'mago'], totals: { waves: 5 } });
+  const { page, ctx } = await newPage(400, 860, { seed });
+  await page.click('#scr-home .js-garage');
+  await tick(page, 150);
+  check(await page.locator('#caserma-looks .look-btn:disabled').count() === 2, 'aspetti bloccati prima di comprare la Caserma');
+  await page.click('#garage .item[data-id="caserma"] .btn');
+  await tick(page, 200);
+  const sv = await page.evaluate(() => window.__tdn.save());
+  check(sv.owned.indexOf('caserma') >= 0 && sv.team.join() === 'cannone,catapulta,mago,caserma' && sv.bolts === 220, 'Caserma comprata (180) ed entrata in squadra: ' + sv.team.join());
+  check(sv.caserma === 'cavalieri' && await page.locator('#caserma-looks .look-btn.on[data-look="cavalieri"]').count() === 1, 'si parte con i cavalieri');
+  check(await page.evaluate(() => Array.from(document.querySelectorAll('#caserma-looks .look-btn')).every(b => !b.disabled && b.getBoundingClientRect().height >= 48 && b.querySelector('svg'))), 'due tasti grandi con i soldatini');
+  check(await page.evaluate(() => /da vicino/.test(document.getElementById('caserma-looks').textContent) && /da lontano/.test(document.getElementById('caserma-looks').textContent)), 'la descrizione spiega vicino/lontano');
+  await page.locator('#caserma-looks').scrollIntoViewIfNeeded();
+  await shot(page, 'phone-garage-caserma');
+  check(await noHScroll(page), 'garage senza scroll orizzontale');
+  for (const look of ['astronauti', 'cavalieri']) {
+    await page.click(`#caserma-looks .look-btn[data-look="${look}"]`);
+    await tick(page, 150);
+    check(await page.evaluate(() => window.__tdn.save().caserma) === look && await page.locator(`#caserma-looks .look-btn.on[data-look="${look}"]`).count() === 1, 'aspetto scelto nel Garage: ' + look);
+    check(await page.evaluate(() => JSON.parse(localStorage.getItem('torri-dei-numeri-v1')).caserma) === look, 'aspetto salvato: ' + look);
+    await page.click('#scr-garage .js-back');
+    await page.evaluate(() => window.__tdn.ui.setup(1));
+    await tick(page, 150);
+    if (look === 'astronauti') {
+      check(await page.evaluate(() => /astronauti/.test(document.querySelector('#setup-team .team-item[data-type="caserma"]').textContent)), 'squadra: la Caserma mostra il suo aspetto');
+      check(await noHScroll(page), 'squadra con 6 torri senza scroll orizzontale');
+      check(await page.evaluate(() => Array.from(document.querySelectorAll('#setup-team .team-item')).every(b => { const r = b.getBoundingClientRect(); return r.width >= 48 && r.height >= 48; })), 'squadra con 6 torri: tasti ≥ 48 px');
+      await page.locator('#setup-team').scrollIntoViewIfNeeded();
+      await shot(page, 'phone-squadra-caserma');
+    }
+    await page.click('.js-go');
+    await tick(page, 400);
+    for (let k = 0; k < 3; k++) {
+      await page.click('#type-chips .type-chip[data-type="caserma"]');
+      await page.evaluate(() => window.__tdn.answerRight()); await tick(page, 520);
+    }
+    const st = await page.evaluate(() => ({ types: window.__tdn.state().towers.map(t => t.type).join(), look: window.__tdn.state().look, ph: window.__tdn.state().phase }));
+    check(st.types === 'caserma,caserma,caserma' && st.look === look && st.ph === 'march', look + ': tre Caserme costruite (' + st.types + ')');
+    // i mostri arrivano al punto di raccolta dopo un po': aspetto qualche colpo, poi un colpo visibile
+    const strikes0 = await page.evaluate(() => window.__tdn.seen().strike || 0);
+    let sawStrike = false;
+    for (let i = 0; i < 200 && !sawStrike; i++) { await tick(page, 200); sawStrike = (await page.evaluate(() => window.__tdn.seen().strike || 0)) > strikes0 + 3; }
+    for (let i = 0; i < 100 && sawStrike; i++) { if ((await page.evaluate(() => window.__tdn.live().strikes)) > 0) break; await tick(page, 25); }
+    check(sawStrike && (await page.evaluate(() => window.__tdn.live().strikes)) > 0, look + ': i soldatini colpiscono');
+    await shot(page, `phone-${look}`);
+    const lv = await page.evaluate(() => ({ live: window.__tdn.live().units, cls: Array.from(document.querySelectorAll('#map .unit')).every(n => n.classList.contains(window.__tdn.state().look)), flags: document.querySelectorAll('#map .rally').length }));
+    check(lv.live === 6 && lv.cls && lv.flags === 3, look + ': 6 soldatini con il loro aspetto e 3 bandierine');
+    check(await answersClear(page), look + ': risposte libere');
+    // l'ondata fino in fondo: i soldatini non spariscono mai
+    let always = true, cleared = false;
+    for (let i = 0; i < 120 && !cleared; i++) {
+      await tick(page, 300);
+      const u = await page.evaluate(() => ({ n: window.__tdn.state().towers.reduce((a, t) => a + (t.units ? t.units.length : 0), 0), dom: window.__tdn.live().units, w: window.__tdn.state().wave }));
+      if (u.n < 6 || u.dom < 6) always = false;
+      cleared = u.w >= 2;
+      if (i % 8 === 0) await page.evaluate(() => window.__tdn.answerRight());
+    }
+    check(cleared, look + ': ondata 1 superata con le Caserme');
+    check(always, look + ': soldatini sempre tutti in campo');
+    await page.click('.js-pause');
+    await page.click('#ov-pause .js-quit');
+    await tick(page, 150);
+    await page.click('#scr-home .js-garage');
+    await tick(page, 150);
+  }
+  await ctx.close();
+}
+
 // ---- localStorage disabilitato: il gioco funziona lo stesso ----
 console.log('\n== localStorage disabilitato');
 {
@@ -314,8 +385,11 @@ console.log('\n== localStorage disabilitato');
 // ---- migrazioni / salvataggi strani ----
 console.log('\n== migrazioni');
 const scenarios = [
-  ['JSON rovinato', '{non è json', s => s.bolts === 0 && s.unlocked === 1 && s.v === 2 && Array.isArray(s.team) && !s.team.length],
-  ['save v1.0 senza squadra', JSON.stringify({ v: 1, bolts: 7, owned: ['cannone', 'catapulta', 'mago'], unlocked: 3, run: { mondo: 2, snap: { wave: 3, hearts: 9, maxHearts: 10, towers: [{ spot: 0, type: 'catapulta', level: 2 }], energy: 0, superMeter: 3, surplus: 0, nextType: 'mago', owned: ['cannone', 'catapulta', 'mago'] } } }), s => s.v === 2 && s.team.length === 0 && s.owned.length === 3 && s.bolts === 7 && s.run && s.run.mondo === 2],
+  ['JSON rovinato', '{non è json', s => s.bolts === 0 && s.unlocked === 1 && s.v === 3 && Array.isArray(s.team) && !s.team.length && s.caserma === 'cavalieri'],
+  ['save v1.1 senza aspetto della Caserma', JSON.stringify({ v: 2, bolts: 12, owned: ['cannone', 'caserma'], team: ['caserma'] }), s => s.v === 3 && s.caserma === 'cavalieri' && s.owned.join() === 'cannone,caserma' && s.team.join() === 'caserma' && s.bolts === 12],
+  ['aspetto della Caserma salvato', JSON.stringify({ v: 3, owned: ['cannone', 'caserma'], caserma: 'astronauti' }), s => s.caserma === 'astronauti'],
+  ['aspetto della Caserma sconosciuto', JSON.stringify({ v: 3, owned: ['cannone', 'caserma'], caserma: 'pirati' }), s => s.caserma === 'cavalieri'],
+  ['save v1.0 senza squadra', JSON.stringify({ v: 1, bolts: 7, owned: ['cannone', 'catapulta', 'mago'], unlocked: 3, run: { mondo: 2, snap: { wave: 3, hearts: 9, maxHearts: 10, towers: [{ spot: 0, type: 'catapulta', level: 2 }], energy: 0, superMeter: 3, surplus: 0, nextType: 'mago', owned: ['cannone', 'catapulta', 'mago'] } } }), s => s.v === 3 && s.team.length === 0 && s.owned.length === 3 && s.bolts === 7 && s.run && s.run.mondo === 2],
   ['squadra con torre non comprata', JSON.stringify({ v: 2, owned: ['cannone', 'mago'], team: ['tesla', 'mago', 'mago', 'laser'] }), s => s.team.join() === 'mago'],
   ['salvataggio senza versione e parziale', JSON.stringify({ bolts: 42, name: 'Pippo' }), s => s.bolts === 42 && s.name === 'Pippo' && s.owned[0] === 'cannone' && s.settings.tables.length === 9],
   ['tipi sbagliati', JSON.stringify({ v: 1, bolts: 'tanti', unlocked: 99, owned: ['laser', 'mago'], settings: { tables: [1, 7, 'x'] }, medals: { 1: 5, 2: 2 } }), s => s.bolts === 0 && s.unlocked === 6 && s.owned.join() === 'cannone,mago' && s.settings.tables.join() === '7' && !s.medals[1] && s.medals[2] === 2],
@@ -345,7 +419,8 @@ for (const [name, seed, ok] of scenarios) {
 // ---- reduced motion ----
 console.log('\n== prefers-reduced-motion');
 {
-  const { page, ctx } = await newPage(400, 860, { reduced: true });
+  const seed = JSON.stringify({ v: 3, owned: ['cannone', 'caserma'], team: ['cannone', 'caserma'], caserma: 'cavalieri' });
+  const { page, ctx } = await newPage(400, 860, { reduced: true, seed });
   await page.click('.js-play');
   await page.click('.mondo-card >> nth=0');
   await page.click('.js-go');
@@ -353,6 +428,8 @@ console.log('\n== prefers-reduced-motion');
   await answerUntil(page, () => window.__tdn.state().phase === 'march', 6);
   await tick(page, 4000);
   check(await page.evaluate(() => window.__tdn.live().parts === 0), 'niente coriandoli con movimento ridotto');
+  const still = await page.evaluate(() => ({ n: document.querySelectorAll('#map .unit').length, moved: document.querySelectorAll('#map .unit .u-l1[transform], #map .unit .u-l2[transform], #map .unit .u-up[transform]').length }));
+  check(still.n >= 2 && still.moved === 0, 'soldatini fermi (niente passo né respiro) con movimento ridotto');
   await ctx.close();
 }
 

@@ -36,7 +36,7 @@ function toast(msg) {
 
 /* ---------------- salvataggio ---------------- */
 const SAVE_KEY = 'torri-dei-numeri-v1';
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 const ALL_TABLES = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 const DEFAULT_SAVE = {
   v: SAVE_VERSION,
@@ -47,6 +47,7 @@ const DEFAULT_SAVE = {
   equipped: [],                // stili attivi
   perks: [],                   // bonus di partenza comprati
   team: [],                    // ultima squadra scelta (max Rules.C.TEAM_MAX torri); vuota = tutte quelle possedute
+  caserma: 'cavalieri',        // aspetto dei soldatini della Caserma: 'cavalieri' o 'astronauti' (Rules.C.LOOKS)
   unlocked: 1,                 // mondo più alto sbloccato
   medals: {},                  // { "1": 3 } miglior medaglia per mondo (1 bronzo, 2 argento, 3 oro)
   stats: {},                   // { topic: { ok, ko } } per papà
@@ -92,6 +93,10 @@ function migrate(raw) {
     // v1.0 non aveva la squadra: resta vuota e il setup propone tutte le torri possedute (max 4)
     s.team = [];
   } else if (Array.isArray(raw.team)) s.team = cleanTeam(raw.team, s.owned);
+  if ((raw.v || 0) < 3) {
+    // fino alla v1.1 non c'era la Caserma: i soldatini partono come cavalieri
+    s.caserma = 'cavalieri';
+  } else if (typeof raw.caserma === 'string' && Rules.C.LOOKS[raw.caserma]) s.caserma = raw.caserma;
   if (raw.run && typeof raw.run === 'object' && raw.run.snap && Array.isArray(raw.run.snap.towers) && +raw.run.mondo >= 1 && +raw.run.mondo <= s.unlocked) s.run = raw.run;
   s.v = SAVE_VERSION;
   return s;
@@ -181,6 +186,8 @@ const Snd = (function () {
       if (kind === 'lob') tone(180, 0.12, 'triangle', 0.06, 90);
       else if (kind === 'chain') { noise(0.12, 0.12, 4000, 0.6); tone(1800, 0.1, 'sawtooth', 0.04, 400); }
       else if (kind === 'magic') tone(1200, 0.08, 'sine', 0.04, 1800);
+      else if (kind === 'sword') { noise(0.07, 0.1, 2600, 2); tone(1400, 0.05, 'triangle', 0.04, 900); }
+      else if (kind === 'ray') tone(1600, 0.1, 'square', 0.03, 2600);
       else noise(0.05, 0.08, 400, 0.8);
     },
     splash() { noise(0.2, 0.18, 300, 0.7); },

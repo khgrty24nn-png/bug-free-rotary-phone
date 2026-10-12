@@ -21,7 +21,7 @@ src/80-result.js     Results: vittoria/medaglia, "Riprova"
 src/85-ui.js         UI: home, mondi, setup, garage (SHOP), trofei (BADGES), papà
 src/90-boot.js       avvio + API di test (solo se window.__TDN_TEST__ === true)
 tests/unit.mjs       mappe, 18.000 domande generate, regole base (node, niente browser)
-tests/play.mjs       Playwright: gioca davvero, screenshot in tests/screens/ (anche phone-tesla/-flame/-zeppelin), migrazioni, no-storage
+tests/play.mjs       Playwright: gioca davvero, screenshot in tests/screens/ (anche phone-tesla/-flame/-zeppelin, phone-cavalieri/-astronauti), migrazioni, no-storage
 tests/sim.mjs        simulazione di bilanciamento sulle regole vere
 tests/maps.mjs       controllo geometria piazzole/percorso
 ```
@@ -64,6 +64,18 @@ Tutti i `.js` finiscono in **una sola IIFE strict** (ordine = nome file). Niente
   **Tesla** `tesla` (kind `chain`: istantanea, `zapChain()` salta fino a `CHAIN_MAX`=5 nemici entro `chain` dal precedente,
   danno ×`CHAIN_FALLOFF` a ogni salto, ×`CHAIN_BIG_MUL` su boss/Zeppelin). Bersaglio: sempre il mostro più avanti.
   Eventi: `fire` (proiettili), `chain` {pts, ids}, `flame` {spot, ang, n}; `hurt.burn` = danno da fuoco (niente lampo bianco).
+- **Caserma** `caserma` (kind `units`, 180 bulloni): non spara, manda soldatini (2/3/3 per livello; il 3 li rende più forti e veloci).
+  `rallyPoint(mp, spot, range)` = punto del percorso dentro `range` e sullo schermo (margine 8) **più avanti** lungo il percorso
+  (cache in `mp.rally`). `unitSlot(rp, i)` = posto attorno al rally (due affiancati, il terzo un passo verso i mostri).
+  Stato in `t.units = [{ i, x, y, cd, walk, face, bump }]`, creato da `ensureUnits()` alla porta (`C.UNIT_DOOR` sotto la torre)
+  → evento `unitOut`. `unitsTick()` (dentro `step`): camminano al posto (`walk`), da fermi colpiscono il nemico **più vicino**
+  entro `C.LOOKS[look].reach + bulk(e)` → evento `strike` {spot, i, look, x, y, face, tx, ty} e `damage()` istantaneo.
+  `advance()` in preparazione/fine ondata chiama `walkUnits()` (camminano, non attaccano).
+  **Non bloccano i palloncini e non muoiono mai** (regola gentile): un palloncino vicino (`UNIT_BUMP_R`) li fa solo saltellare (`bump`).
+  I soldatini non vanno nel salvataggio (`persistentPart` salva solo spot/tipo/livello): dopo Riprova/Continua escono di nuovo dalla porta.
+  Aspetto `s.look` (da `newRun(m, { look })`, = `SAVE.caserma`): `cavalieri` (reach 19, danno ×1,3, arco della spada)
+  o `astronauti` (reach 45, danno ×0,78, raggio dalla pistola `Art.UNIT_GUN`). MapView: `L.units` sopra i nemici, bandierina al rally,
+  gambe alternate/respiro solo senza `REDUCED`, archi e raggi riusati (`freeArcs`/`freeBeams`).
 - **Squadra**: nel setup Filippo sceglie fino a `C.TEAM_MAX`=4 torri possedute (`SAVE.team`, `teamFor()`/`cleanTeam()` in 30-core).
   `Rules.newRun(m, { owned: squadra })`: rotazione e chip solo con quelle (il Cannone non è più obbligatorio).
 - **Zeppelin** (`e.zep`): da `waveSpec`/`zepCount()`, mai ondate 1–3 né boss; Mondo 1 solo ondate 8 (1) e 9 (2).
@@ -78,8 +90,11 @@ Tutti i `.js` finiscono in **una sola IIFE strict** (ordine = nome file). Niente
 
 Tutte le costanti in `C` dentro `src/40-rules.js`. I moltiplicatori `C.MONDI[m].hp` sono tarati con la sim perché le mappe
 hanno lunghezze diverse (Neve 900, Vulcano 1320). La difficoltà di ogni mondo entra gradualmente (`ramp` in `waveSpec`).
-Obiettivi verificati dalla sim (v1.1): Mondo 1 a 80%/6 s vince 100% perdendo ≤3 cuori (mediana 0); Mondo 6 a 90%/6 s vince ~65% al primo colpo;
-**con tutte le torri** (riga dedicata, squadra `SIM_ALL`, default cannone+catapulta+fiamma+tesla) Mondo 6 a 90% ≤ ~90% (oggi ~78%).
+Obiettivi verificati dalla sim (v1.2): Mondo 1 a 80%/6 s vince 100% perdendo ≤3 cuori (mediana 0); Mondo 6 a 90%/6 s vince ~65% al primo colpo;
+**con tutte le torri** (righe dedicate `ALL_TEAMS`: cannone+catapulta+fiamma+tesla, e catapulta+fiamma+tesla+caserma con i due aspetti;
+`SIM_ALL=a,b,c,d` per provarne una) Mondo 6 a 90% ≤ ~90% (oggi ~78% la migliore; con la Caserma ~65%).
+Aspetto in sim: `SIM_LOOK=astronauti` (default cavalieri). Caserma da sola al Mondo 6 a 90%: ~75% con tutti e due gli aspetti
+(Cannone da solo ~47%, Lanciafiamme ~89%); a 80% i cavalieri vanno meglio (~48% contro ~24%).
 Squadra tipica in `OWNED` di `tests/sim.mjs`: il Lanciafiamme solo al Mondo 6, la Tesla mai (costa 220).
 Esplorare una squadra: `SIM_TEAM=tesla SIM_QUICK=1 SIM_ONLY=6 node tests/sim.mjs 150`.
 Limite noto: con **solo Tesla** (scelta a mano a ogni piazzola) il Mondo 6 a 90% sale a ~99% (a 80%: ~70% contro ~20% tipico).
@@ -93,7 +108,8 @@ Chiave **`torri-dei-numeri-v1`** (mai toccare `corsa-dei-robot-v1`). Ogni access
 `migrate()` ricostruisce sempre da `DEFAULT_SAVE` e copia solo campi validi. Se cambia il formato: alza `SAVE_VERSION`,
 aggiungi un blocco `if ((raw.v || 0) < N)` in `migrate()` e uno scenario nella sezione "migrazioni" di `tests/play.mjs`.
 `SAVE.run` = partita in corso (snapshot a inizio ondata) → pulsante "Continua" in home.
-`SAVE_VERSION` = 2 (v1.1: campo `team`; i salvataggi v1 hanno squadra vuota = tutte le torri possedute, max 4).
+`SAVE_VERSION` = 3 (v1.1: campo `team`; i salvataggi v1 hanno squadra vuota = tutte le torri possedute, max 4.
+v1.2: campo `caserma` = aspetto dei soldatini, `'cavalieri'` per i salvataggi v1/v2 e per valori sconosciuti).
 Lo snapshot di una partita contiene `owned` = la squadra di allora: "Continua" usa quella, non quella del setup.
 
 ## Convenzioni
@@ -105,5 +121,5 @@ Lo snapshot di una partita contiene `owned` = la squadra di allora: "Continua" u
 
 ## Roadmap
 
-Prossimi lavori in `roadmap/BATCH_A.md` (Tesla, Lanciafiamme, Zeppelin, squadra), `BATCH_B.md` (Caserma: cavalieri/astronauti),
-`BATCH_C.md` (Mondo 7 e Mega-Boss). Ogni batch, prima di chiudere, aggiorna il file del batch successivo.
+Fatti: `roadmap/BATCH_A.md` (v1.1: Tesla, Lanciafiamme, Zeppelin, squadra), `BATCH_B.md` (v1.2: Caserma, cavalieri/astronauti).
+Prossimo: `BATCH_C.md` (Mondo 7 e Mega-Boss). Ogni batch, prima di chiudere, aggiorna il file del batch successivo.

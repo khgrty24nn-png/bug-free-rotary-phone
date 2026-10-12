@@ -24,6 +24,7 @@ const Game = (function () {
   function runOpts() {
     return {
       owned: teamFor(SAVE),
+      look: SAVE.caserma,
       bonusHearts: hasPerk('cuori') ? 2 : 0,
       freeTower: hasPerk('torre'),
       superStart: hasPerk('super') ? Math.floor(C.SUPER_MAX / 2) : 0
@@ -113,12 +114,13 @@ const Game = (function () {
           break;
         case 'build':
           Snd.build(); SAVE.totals.built++;
-          radio('Nuova torre: ' + C.TOWERS[e.tower].name + '! Pronti, fuoco!');
+          radio(e.tower === 'caserma' ? 'Nuova Caserma! Escono ' + (s.look === 'astronauti' ? 'gli astronauti' : 'i cavalieri') + ' e vanno alla bandierina.' : 'Nuova torre: ' + C.TOWERS[e.tower].name + '! Pronti, fuoco!');
           renderChips(); renderCharge();
           break;
         case 'upgrade':
           Snd.upgrade();
-          radio('Torre potenziata! ' + C.TOWERS[e.tower].name + ' livello ' + e.level + '.');
+          radio(e.tower === 'caserma' ? 'Caserma livello ' + e.level + '! ' + (e.level === 2 ? 'Esce un altro ' + (s.look === 'astronauti' ? 'astronauta' : 'cavaliere') + '!' : 'Soldatini più forti e veloci!')
+            : 'Torre potenziata! ' + C.TOWERS[e.tower].name + ' livello ' + e.level + '.');
           renderCharge();
           break;
         case 'charge': Snd.charge(); renderCharge(); radio('Carica ' + e.energy + '/' + e.cost + ': ancora ' + (e.cost - e.energy) + (e.cost - e.energy === 1 ? ' risposta giusta' : ' risposte giuste') + '!'); break;
@@ -141,6 +143,7 @@ const Game = (function () {
           break;
         case 'fire': Snd.shot(C.TOWERS[e.tower].kind); break;
         case 'chain': Snd.shot('chain'); break;
+        case 'strike': Snd.shot(e.look === 'astronauti' ? 'ray' : 'sword'); break;
         case 'flame': if (e.n) Snd.flame(); break;
         case 'spawn':
           if (e.zep && !zepSeen) { zepSeen = true; radio('Arriva uno Zeppelin! È lento ma robusto: dentro ci sono altri mostriciattoli.'); }
@@ -205,13 +208,13 @@ const Game = (function () {
 
   function renderChips() {
     const box = $('#type-chips');
-    const want = s.owned.join();
+    const want = s.owned.join() + s.look;
     if (box._k !== want) {
       box._k = want;
       box.innerHTML = '';
       $('.next-tower').classList.toggle('many', s.owned.length >= 4);
       s.owned.forEach(t => {
-        const b = h('button', 'type-chip', Art.towerIcon(t, SAVE.equipped));
+        const b = h('button', 'type-chip', Art.towerIcon(t, SAVE.equipped, 1, s.look));
         b.setAttribute('aria-label', C.TOWERS[t].name);
         b.dataset.type = t;
         b.addEventListener('click', () => { s.nextType = t; Snd.click(); renderChips(); radio('Prossima torre: ' + C.TOWERS[t].name + '.'); });

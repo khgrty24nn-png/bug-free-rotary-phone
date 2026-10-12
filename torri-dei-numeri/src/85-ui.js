@@ -16,6 +16,7 @@ const UI = (function () {
     { id: 'mago', kind: 'tower', name: 'Mago', price: 100, desc: 'Arriva su tutta la mappa, ma fa poco male.' },
     { id: 'fiamma', kind: 'tower', name: 'Lanciafiamme', price: 160, desc: 'Da vicino brucia tutti i mostri davanti a sé. Fortissimo nelle curve!' },
     { id: 'tesla', kind: 'tower', name: 'Torre Tesla', price: 220, desc: 'Un fulmine che salta da un mostro all\'altro: ne colpisce 5 insieme!' },
+    { id: 'caserma', kind: 'tower', name: 'Caserma', price: 180, desc: 'Manda soldatini sul percorso: cavalieri o astronauti, scegli tu!' },
     { id: 'torre', kind: 'perk', name: 'Torre in regalo', price: 50, desc: 'Un Cannone già pronto all\'inizio di ogni mondo.' },
     { id: 'super', kind: 'perk', name: 'Super carico', price: 70, desc: 'Il Super Fulmine parte già mezzo carico.' },
     { id: 'cuori', kind: 'perk', name: 'Cuori extra', price: 90, desc: 'Inizi ogni mondo con 2 cuori in più.' },
@@ -104,7 +105,8 @@ const UI = (function () {
     C.TOWER_ORDER.forEach(t => {
       const own = SAVE.owned.indexOf(t) >= 0, on = team.indexOf(t) >= 0;
       const b = h('button', 'team-item' + (own ? '' : ' off') + (on ? ' on' : ''),
-        Art.towerIcon(t, SAVE.equipped) + '<span>' + (TEAM_LABEL[t] || esc(C.TOWERS[t].name)) + '</span>' + (own ? '' : '<small>nel garage</small>'));
+        Art.towerIcon(t, SAVE.equipped, 1, SAVE.caserma) + '<span>' + (TEAM_LABEL[t] || esc(C.TOWERS[t].name)) + '</span>' +
+        (own ? (t === 'caserma' ? '<small>' + SAVE.caserma + '</small>' : '') : '<small>nel garage</small>'));
       b.dataset.type = t;
       b.setAttribute('aria-pressed', on);
       b.addEventListener('click', () => {
@@ -147,7 +149,7 @@ const UI = (function () {
     return SAVE.skins.indexOf(it.id) >= 0;
   }
   function itemPreview(it) {
-    if (it.kind === 'tower') return Art.towerIcon(it.id, SAVE.equipped, 2).replace('<svg', '<svg class="prev"');
+    if (it.kind === 'tower') return Art.towerIcon(it.id, SAVE.equipped, 2, SAVE.caserma).replace('<svg', '<svg class="prev"');
     if (it.kind === 'skin' && it.tower) return Art.towerIcon(it.tower, [it.id], 2).replace('<svg', '<svg class="prev"');
     if (it.kind === 'skin') return `<svg class="prev" viewBox="-16 -24 32 40"><g class="tier-1">${Art.enemyInner(false, [it.id])}</g></svg>`;
     if (it.id === 'cuori') return `<svg class="prev" viewBox="0 0 24 22">${Art.ICONS.heart.replace(/<\/?svg[^>]*>/g, '')}</svg>`;
@@ -165,6 +167,7 @@ const UI = (function () {
       SHOP.filter(it => it.kind === kind).forEach(it => {
         const have = owns(it);
         const card = h('div', 'item' + (have ? ' owned' : ''));
+        card.dataset.id = it.id;
         card.innerHTML = itemPreview(it) + `<div class="nm">${esc(it.name)}</div><div class="ds">${esc(it.desc)}</div>`;
         if (have && it.kind === 'skin') {
           const on = skinOn(it.id);
@@ -189,8 +192,39 @@ const UI = (function () {
         grid.appendChild(card);
       });
       box.appendChild(grid);
+      if (kind === 'tower') box.appendChild(looksBox());
     }
     showScreen('scr-garage');
+  }
+
+  // Soldati della Caserma: due tasti grandi con i due aspetti (cambia anche come combattono)
+  const LOOK_INFO = {
+    cavalieri: { name: 'Cavalieri', line: 'Spada e scudo: colpiscono forte, da vicino.' },
+    astronauti: { name: 'Astronauti', line: 'Pistola a raggi: sparano da lontano.' }
+  };
+  function looksBox() {
+    const own = SAVE.owned.indexOf('caserma') >= 0;
+    const box = h('div', 'looks-box' + (own ? '' : ' off'));
+    box.id = 'caserma-looks';
+    box.innerHTML = '<h3>Soldati della Caserma</h3><p>I cavalieri colpiscono forte da vicino, gli astronauti sparano da lontano.' +
+      (own ? ' Tocca chi vuoi mandare in battaglia!' : ' Compra la Caserma per sceglierli.') + '</p>';
+    const row = h('div', 'looks');
+    Object.keys(LOOK_INFO).forEach(k => {
+      const on = SAVE.caserma === k;
+      const b = h('button', 'look-btn' + (on ? ' on' : ''), Art.unitIcon(k) + `<b>${LOOK_INFO[k].name}</b><small>${LOOK_INFO[k].line}</small>`);
+      b.dataset.look = k;
+      b.setAttribute('aria-pressed', on);
+      b.disabled = !own;
+      b.addEventListener('click', () => {
+        if (SAVE.caserma === k) return;
+        SAVE.caserma = k; persist(); Snd.click();
+        toast(k === 'astronauti' ? 'Astronauti pronti al lancio!' : 'Cavalieri pronti alla battaglia!');
+        garage();
+      });
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+    return box;
   }
   function buy(it) {
     if (SAVE.bolts < it.price || owns(it)) return;
@@ -205,7 +239,8 @@ const UI = (function () {
     else { SAVE.skins.push(it.id); SAVE.equipped.push(it.id); }
     persist();
     Snd.init(); Snd.upgrade();
-    toast(it.kind === 'tower' ? (SAVE.team.indexOf(it.id) >= 0 ? it.name + ' è nella tua squadra!' : it.name + ' è tua! Mettila in squadra prima di giocare.') : 'Comprato: ' + it.name + '!');
+    toast(it.id === 'caserma' ? 'Caserma comprata! Scegli cavalieri o astronauti qui sotto.'
+      : it.kind === 'tower' ? (SAVE.team.indexOf(it.id) >= 0 ? it.name + ' è nella tua squadra!' : it.name + ' è tua! Mettila in squadra prima di giocare.') : 'Comprato: ' + it.name + '!');
     garage();
   }
 

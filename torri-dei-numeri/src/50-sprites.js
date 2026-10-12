@@ -21,7 +21,7 @@ const Art = (function () {
   const FLAME_NOZZLE = lvl => 14 + lvl * 2.5;  // lunghezza dell'ugello del Lanciafiamme
   const PIP = lvl => [0, 1, 2].map(i => `<circle cx="${-9 + i * 9}" cy="21" r="3.6" fill="${i < lvl ? '#ffd23f' : 'rgba(0,0,0,.35)'}" stroke="${i < lvl ? '#8a5a00' : 'none'}" stroke-width="1"/>`).join('');
 
-  function tower(type, level, skins) {
+  function tower(type, level, skins, look) {
     skins = skins || [];
     const gold = skins.indexOf(type + '-oro') >= 0;
     let base = '', tur = '', top = '';
@@ -63,6 +63,22 @@ const Art = (function () {
         `<ellipse cx="-3" cy="${level >= 2 ? 4 : 0}" rx="9" ry="${level >= 2 ? 5.5 : 7}" fill="#ff5a3a" stroke="#8c1f10" stroke-width="1.5"/><ellipse cx="-5" cy="${level >= 2 ? 2.5 : -2}" rx="4" ry="1.6" fill="rgba(255,255,255,.45)"/>` +
         (level >= 3 ? `<rect x="-12" y="-1" width="6" height="2" fill="#ffd23f"/>` : '') +
         `<circle cx="${L + 4}" cy="0" r="2.2" fill="#ffb02e"/><circle cx="${L + 4}" cy="0" r="1" fill="#fff3b0"/>`;
+    } else if (type === 'caserma') {
+      // caserma: casetta di pietra con la porta (da qui escono i soldatini) e la bandiera del loro aspetto.
+      // Non ruota. Astronauti: tetto a cupola e bandiera con il pianeta; cavalieri: tetto rosso e spada.
+      const astro = look === 'astronauti';
+      base = `<rect x="-15" y="-11" width="30" height="23" rx="3" fill="#c7b08a" stroke="#6b5232" stroke-width="2.2"/>` +
+        `<path d="M-15 -3h30M-15 5h30M-7 -11v8M7 -11v8M0 -3v8M-10 5v7M10 5v7" stroke="#a48a62" stroke-width="1.2"/>` +
+        `<path d="M-6 12v-8a6 6 0 0 1 12 0v8z" fill="#4a2e14" stroke="#2a1a0a" stroke-width="1.2"/><circle cx="3.2" cy="8" r="1" fill="#ffd23f"/>`;
+      const roof = astro
+        ? `<path d="M-16 -11 A16 13 0 0 1 16 -11Z" fill="#9aa8c4" stroke="#4a5468" stroke-width="2"/><path d="M-8 -16 A9 7 0 0 1 4 -21" stroke="#e8eef8" stroke-width="2" fill="none" stroke-linecap="round"/>`
+        : `<path d="M-17.5 -10 L0 -22 L17.5 -10Z" fill="#d8452f" stroke="#7a1f12" stroke-width="2" stroke-linejoin="round"/><path d="M-9 -14 L0 -20 L9 -14" stroke="#ff8a6a" stroke-width="1.4" fill="none"/>`;
+      const win = level >= 2 ? `<rect x="-12.5" y="-8" width="5" height="4.5" rx="1" fill="#ffe98a" stroke="#6b5232" stroke-width="1"/><rect x="7.5" y="-8" width="5" height="4.5" rx="1" fill="#ffe98a" stroke="#6b5232" stroke-width="1"/>` : '';
+      const flag = astro
+        ? `<rect x="1" y="-31" width="12" height="8" rx="1" fill="#7b3fe4"/><circle cx="7" cy="-27" r="2.2" fill="#ffd23f"/><ellipse cx="7" cy="-27" rx="4" ry="1" fill="none" stroke="#7dffea" stroke-width=".9"/>`
+        : `<path d="M1 -31 h12 l-3 4 3 4 h-12z" fill="#3e6fd8"/><path d="M5 -29.5 L9.5 -24.5 M5 -24.5 L9.5 -29.5" stroke="#e8eef8" stroke-width="1.2"/>`;
+      top = roof + win + `<line x1="1" y1="${astro ? -23 : -21}" x2="1" y2="-31.5" stroke="#5a3a20" stroke-width="1.6"/>` + flag +
+        (level >= 3 ? `<path d="M-17.5 -10.5 h35" stroke="#ffd23f" stroke-width="2.4"/>` : '');
     } else {
       const hat = gold ? '#1b2a6b' : '#7b3fe4', hat2 = gold ? '#0b1440' : '#4a1d9c';
       base = `<circle r="15" fill="#9aa3b5" stroke="#5c6478" stroke-width="2.5"/><path d="M-15 0h30M-10 -11v6M10 -11v6M0 0v8M-8 8v5M8 8v5" stroke="#6f788c" stroke-width="1.5"/>`;
@@ -75,9 +91,37 @@ const Art = (function () {
     return `<ellipse cx="0" cy="13" rx="17" ry="6" fill="rgba(0,0,0,.25)"/><g class="t-base">${base}</g><g class="t-tur">${tur}</g><g class="t-top">${top}</g><g class="t-pips">${PIP(level)}</g>`;
   }
 
-  function towerIcon(type, skins, level) {
-    return `<svg viewBox="-26 -34 52 60">${tower(type, level || 1, skins).replace('<g class="t-tur">', '<g class="t-tur" transform="rotate(-35)">')}</svg>`;
+  function towerIcon(type, skins, level, look) {
+    return `<svg viewBox="-26 -34 52 60">${tower(type, level || 1, skins, look).replace('<g class="t-tur">', '<g class="t-tur" transform="rotate(-35)">')}</svg>`;
   }
+
+  /* ---------- soldatini della Caserma ---------- */
+  // Origine = piedi, guardano a destra (+x); alti ~13. Gambe in .u-l1/.u-l2 (MapView le fa camminare),
+  // tutto il resto in .u-up (respiro da fermi). UNIT_GUN = punta della pistola a raggi (origine del raggio).
+  const UNIT_GUN = [6.8, -6.2];
+  function unitInner(look) {
+    const astro = look === 'astronauti';
+    const leg = (x, c) => `<rect x="${x}" y="-4.2" width="2.3" height="4.2" rx=".9" fill="${c}" stroke="${astro ? '#8b95ab' : '#2e333d'}" stroke-width=".5"/>`;
+    let up;
+    if (astro) {
+      up = `<rect x="-5.4" y="-9.4" width="2.8" height="5.4" rx="1" fill="#8b95ab" stroke="#4a5468" stroke-width=".5"/>` +
+        `<rect x="-3.3" y="-8.8" width="6.6" height="5.4" rx="2" fill="#f4f7fb" stroke="#8b95ab" stroke-width=".7"/>` +
+        `<rect x="-1.2" y="-7.6" width="2.8" height="1.7" rx=".4" fill="#ff8c1a"/>` +
+        `<rect x="2.6" y="-7" width="4" height="1.7" rx=".6" fill="#7b3fe4"/><rect x="3.4" y="-5.8" width="1.2" height="1.8" rx=".3" fill="#4a1d9c"/><circle cx="${UNIT_GUN[0]}" cy="${UNIT_GUN[1]}" r=".9" fill="#7dffea"/>` +
+        `<circle cy="-11" r="3.3" fill="#f4f7fb" stroke="#8b95ab" stroke-width=".7"/><ellipse cx="1" cy="-11" rx="2.2" ry="1.8" fill="#3ec5ff" stroke="#1b6fa8" stroke-width=".4"/>` +
+        `<ellipse cx="1.7" cy="-11.7" rx=".8" ry=".45" fill="#fff"/><path d="M-1.6 -13.8 L-2.6 -15.6" stroke="#8b95ab" stroke-width=".6"/><circle cx="-2.6" cy="-15.6" r=".7" fill="#ff4d6d"/>`;
+    } else {
+      up = `<g class="u-sw"><path d="M4.2 -5.6 L4.2 -13.2" stroke="#e8eef8" stroke-width="1.3" stroke-linecap="round"/><path d="M2.7 -6.4 h3" stroke="#a36b00" stroke-width="1.1" stroke-linecap="round"/></g>` +
+        `<rect x="-3.4" y="-8.8" width="6.8" height="5.4" rx="1.6" fill="#c9d2e0" stroke="#4a5468" stroke-width=".7"/>` +
+        `<rect x="-3.4" y="-5.4" width="6.8" height="1.6" fill="#3e6fd8"/>` +
+        `<circle cy="-10.8" r="2.9" fill="#b8c2d4" stroke="#4a5468" stroke-width=".7"/><rect x=".3" y="-11.4" width="2.6" height=".9" rx=".3" fill="#1b2440"/>` +
+        `<path d="M-.6 -13.5 q-2.2 -1.8 -4 .4" stroke="#ff4d4d" stroke-width="1.5" fill="none" stroke-linecap="round"/>` +
+        `<path d="M-6 -8.6 h4.2 v3 q0 2.3 -2.1 3.5 q-2.1 -1.2 -2.1 -3.5z" fill="#3e6fd8" stroke="#1b2a6b" stroke-width=".6"/><path d="M-3.9 -8 v4.6 M-5.3 -6.4 h2.8" stroke="#ffd23f" stroke-width=".8"/>`;
+    }
+    return `<ellipse cy=".3" rx="4" ry="1.3" fill="rgba(0,0,0,.28)"/><g class="u-l1">${leg(-2.6, astro ? '#e8edf5' : '#5d6472')}</g><g class="u-l2">${leg(0.3, astro ? '#d5dce8' : '#4a5060')}</g><g class="u-up">${up}</g>`;
+  }
+  // icona grande di un soldatino (Garage, squadra)
+  function unitIcon(look) { return `<svg viewBox="-9 -17 18 19">${unitInner(look)}</svg>`; }
 
   /* ---------- nemici ---------- */
   function enemyInner(boss, skins) {
@@ -231,5 +275,5 @@ const Art = (function () {
       <text x="80" y="88" text-anchor="middle" font-family="Bungee, sans-serif" font-size="13" fill="#ffd23f">ih ih ih!</text></svg>`;
   }
 
-  return { ICONS, TESLA_ORB, FLAME_NOZZLE, tower, towerIcon, enemyInner, zepInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
+  return { ICONS, TESLA_ORB, FLAME_NOZZLE, UNIT_GUN, tower, towerIcon, unitInner, unitIcon, enemyInner, zepInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
 })();

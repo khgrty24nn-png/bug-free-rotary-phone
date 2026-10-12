@@ -9,6 +9,9 @@ const MapView = (function () {
   const enemyNodes = new Map(), freeEnemies = [];
   const projNodes = new Map(), freeProj = { bullet: [], magic: [], lob: [] };
   const towerNodes = {};
+  const unitNodes = {};               // piazzola della Caserma → { g, flag, look, level, list: [nodi soldatino] }
+  const freeArcs = [], freeBeams = []; let strikeCount = 0;
+  const UNIT_K = 1.15;                // scala dei soldatini sulla mappa
   let spotNodes = [];
   const parts = []; const freeShards = []; const freeFlames = []; let flameCount = 0;
   const kidFrom = new Map();          // id figlio di Zeppelin → punto da cui "cade fuori"
@@ -40,6 +43,8 @@ const MapView = (function () {
     enemyNodes.clear(); freeEnemies.length = 0;
     projNodes.clear(); freeProj.bullet.length = 0; freeProj.magic.length = 0; freeProj.lob.length = 0;
     for (const k in towerNodes) delete towerNodes[k];
+    for (const k in unitNodes) delete unitNodes[k];
+    freeArcs.length = 0; freeBeams.length = 0; strikeCount = 0;
     parts.length = 0; freeShards.length = 0; freeFlames.length = 0; flameCount = 0; tweens.length = 0;
     kidFrom.clear();
     bossBar = null;
@@ -91,9 +96,11 @@ const MapView = (function () {
       return g;
     });
     L.ranges = svgEl('g', {}, svg);
+    L.rally = svgEl('g', {}, svg);
     L.shadows = svgEl('g', {}, svg);
     L.towers = svgEl('g', {}, svg);
     L.enemies = svgEl('g', {}, svg);
+    L.units = svgEl('g', {}, svg);
     castleNode = svgEl('g', {}, svg);
     castleNode.innerHTML = Art.castle(0, 0);
     castleNode._x = clamp(end.x, 26, 374); castleNode._y = clamp(end.y, 34, 278);
@@ -157,7 +164,7 @@ const MapView = (function () {
   function syncTowers(s, time) {
     for (const t of s.towers) {
       let node = towerNodes[t.spot];
-      const key = t.type + t.level + skins.join();
+      const key = t.type + t.level + skins.join() + (t.type === 'caserma' ? s.look : '');
       if (!node) {
         const sp = mp.spots[t.spot];
         node = svgEl('g', { transform: `translate(${sp.x} ${sp.y})` }, L.towers);
@@ -165,7 +172,7 @@ const MapView = (function () {
         towerNodes[t.spot] = node;
       }
       if (node._key !== key) {
-        node._in.innerHTML = Art.tower(t.type, t.level, skins);
+        node._in.innerHTML = Art.tower(t.type, t.level, skins, s.look);
         node._tur = node._in.querySelector('.t-tur');
         node._key = key;
         node._ang = null;
@@ -175,6 +182,84 @@ const MapView = (function () {
       if (t.type === 'fiamma') syncFlame(node, t, time);
     }
     for (const k in towerNodes) if (!s.towers.some(t => String(t.spot) === k)) { towerNodes[k].remove(); delete towerNodes[k]; }
+  }
+
+  /* ---------- soldatini della Caserma ---------- */
+  // bandierina gialla appena oltre il punto di raccolta, così si capisce dove vanno
+  function rallyFlag(rec, t) {
+    const rp = Rules.rallyPoint(mp, t.spot, C.TOWERS.caserma.levels[t.level - 1].range);
+    const x = rp.x + Math.cos(rp.ang) * 9, y = rp.y + Math.sin(rp.ang) * 9;
+    rec.flag.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    rec.flag.innerHTML = '<ellipse rx="3" ry="1.1" fill="rgba(0,0,0,.25)"/><line y2="-12" stroke="#5a3a20" stroke-width="1.3"/><path d="M0 -12 l7.5 2.6 -7.5 2.6z" fill="#ffd23f" stroke="#a36b00" stroke-width=".6"/>';
+  }
+  function syncUnits(s, time) {
+    const seen = {};
+    for (const t of s.towers) {
+      if (!t.units) continue;
+      seen[t.spot] = true;
+      let rec = unitNodes[t.spot];
+      if (rec && rec.look !== s.look) { rec.g.remove(); rec.flag.remove(); rec = null; }
+      if (!rec) rec = unitNodes[t.spot] = { g: svgEl('g', { class: 'units' }, L.units), flag: svgEl('g', { class: 'rally' }, L.rally), look: s.look, level: 0, list: [] };
+      if (rec.level !== t.level) { rec.level = t.level; rallyFlag(rec, t); }
+      while (rec.list.length < t.units.length) {
+        const n = svgEl('g', { class: 'unit ' + s.look }, rec.g);
+        n.innerHTML = Art.unitInner(s.look);
+        n._l1 = n.querySelector('.u-l1'); n._l2 = n.querySelector('.u-l2'); n._up = n.querySelector('.u-up'); n._sw = n.querySelector('.u-sw');
+        n._swing = 0; n._legs = true;
+        rec.list.push(n);
+      }
+      for (let i = 0; i < t.units.length; i++) {
+        const u = t.units[i], n = rec.list[i];
+        // contatto con un palloncino: un saltello, niente di più
+        const hop = !REDUCED && u.bump > 0 ? Math.sin((1 - u.bump / C.UNIT_BUMP_T) * Math.PI) * 3.5 : 0;
+        n.setAttribute('transform', `translate(${u.x.toFixed(1)} ${(u.y - hop).toFixed(1)}) scale(${(u.face * UNIT_K).toFixed(2)} ${UNIT_K})`);
+        if (REDUCED) continue;
+        const ph = time * 15 + i * 1.7;
+        if (u.walk) {
+          // passo: gambe alternate e un piccolo su e giù
+          const a = Math.sin(ph) * 30;
+          n._l1.setAttribute('transform', `rotate(${a.toFixed(0)} -1.4 -4)`);
+          n._l2.setAttribute('transform', `rotate(${(-a).toFixed(0)} 1.4 -4)`);
+          n._up.setAttribute('transform', `translate(0 ${(-Math.abs(Math.cos(ph)) * 0.7).toFixed(2)})`);
+          n._legs = true;
+        } else {
+          if (n._legs) { n._l1.removeAttribute('transform'); n._l2.removeAttribute('transform'); n._legs = false; }
+          n._up.setAttribute('transform', `translate(0 ${(Math.sin(time * 3 + i * 2.1) * 0.45).toFixed(2)})`);
+        }
+        if (n._sw) {
+          const k = n._swing > time ? 1 - (n._swing - time) / 0.18 : 1;
+          n._sw.setAttribute('transform', k < 1 ? `rotate(${(-70 + 140 * k).toFixed(0)} 4.2 -6)` : '');
+        }
+      }
+    }
+    for (const k in unitNodes) if (!seen[k]) { unitNodes[k].g.remove(); unitNodes[k].flag.remove(); delete unitNodes[k]; }
+  }
+
+  // colpo di un soldatino: arco della spada (cavalieri) o raggio corto (astronauti), nodi riusati
+  function strike(ev, time) {
+    const dx = ev.tx - ev.x, dy = ev.ty - (ev.y - 6), a = Math.atan2(dy, dx);
+    if (ev.look === 'astronauti') {
+      let g = freeBeams.pop();
+      if (!g) {
+        g = svgEl('g', {}, L.fx);
+        g._glow = svgEl('line', { stroke: 'rgba(125,255,234,.4)', 'stroke-width': 4.5, 'stroke-linecap': 'round' }, g);
+        g._core = svgEl('line', { stroke: '#eafffb', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, g);
+      }
+      const gx = ev.x + ev.face * Art.UNIT_GUN[0] * UNIT_K, gy = ev.y + Art.UNIT_GUN[1] * UNIT_K;
+      for (const l of [g._glow, g._core]) { l.setAttribute('x1', gx.toFixed(1)); l.setAttribute('y1', gy.toFixed(1)); l.setAttribute('x2', ev.tx.toFixed(1)); l.setAttribute('y2', ev.ty.toFixed(1)); }
+      g.style.display = ''; strikeCount++;
+      tween(0.13, u => g.setAttribute('opacity', (1 - u * u).toFixed(2)), () => { g.style.display = 'none'; freeBeams.push(g); strikeCount--; });
+      return;
+    }
+    let n = freeArcs.pop();
+    if (!n) n = svgEl('path', { fill: 'none', stroke: '#ffffff', 'stroke-width': 2.4, 'stroke-linecap': 'round' }, L.fx);
+    const cx = ev.x + ev.face * 3, cy = ev.y - 7, r = 9;
+    const a0 = a - 1.1, a1 = a + 1.1;
+    n.setAttribute('d', `M${(cx + r * Math.cos(a0)).toFixed(1)} ${(cy + r * Math.sin(a0)).toFixed(1)} A${r} ${r} 0 0 1 ${(cx + r * Math.cos(a1)).toFixed(1)} ${(cy + r * Math.sin(a1)).toFixed(1)}`);
+    n.style.display = ''; strikeCount++;
+    tween(0.18, u => n.setAttribute('opacity', (1 - u).toFixed(2)), () => { n.style.display = 'none'; freeArcs.push(n); strikeCount--; });
+    const rec = unitNodes[ev.spot];
+    if (rec && rec.list[ev.i]) rec.list[ev.i]._swing = time + 0.18;
   }
 
   /* ---------- nemici ---------- */
@@ -412,6 +497,8 @@ const MapView = (function () {
   function fx(ev, s, time) {
     switch (ev.type) {
       case 'spawn': if (ev.kid) kidFrom.set(ev.id, { x: ev.fromX, y: ev.fromY }); break;
+      case 'strike': strike(ev, time); break;
+      case 'unitOut': if (!REDUCED) { const sp = mp.spots[ev.spot]; ring(sp.x, sp.y + C.UNIT_DOOR, 2, 10, '#e8dcc0', 0.3, 2); } break;
       case 'chain': {
         const sp = mp.spots[ev.spot];
         chainBolt([[sp.x, sp.y + Art.TESLA_ORB]].concat(ev.pts), ev.level);
@@ -492,6 +579,7 @@ const MapView = (function () {
     if (!svg) return;
     updateSpots(s);
     syncTowers(s, time);
+    syncUnits(s, time);
     renderEnemies(s, time);
     renderProjectiles(s);
     // particelle
@@ -531,7 +619,8 @@ const MapView = (function () {
   }
 
   function setSkins(list) { skins = list || []; }
-  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length, flames: flameCount, chains: L.top ? L.top.querySelectorAll('.chain').length : 0 }; }
+  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length, flames: flameCount, chains: L.top ? L.top.querySelectorAll('.chain').length : 0,
+    units: L.units ? L.units.querySelectorAll('.unit').length : 0, strikes: strikeCount }; }
 
   // anteprima piccola della mappa (schermata mondi)
   function thumb(m) {

@@ -118,7 +118,8 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .tbl { min-height: 56px; border-radius: 14px; border: 3px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); font: 400 22px var(--disp); }
 .tbl.on { background: var(--yellow); color: #4a1f00; border-color: #fff3b0; box-shadow: 0 4px 0 var(--orange-d); }
 .tables-quick { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
-.team { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.team { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 620px) { .team { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .team-item { min-height: 96px; padding: 6px 2px; border-radius: 14px; border: 3px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06); text-align: center; font-size: 12px; font-weight: 700; line-height: 1.1; display: flex; flex-direction: column; align-items: center; gap: 2px; position: relative; hyphens: manual; overflow-wrap: anywhere; }
 .team-item svg { width: 52px; height: 56px; display: block; }
 .team-item small { font-size: 10px; font-weight: 600; color: var(--muted); }
@@ -258,6 +259,17 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .item.owned { box-shadow: inset 0 0 0 2px var(--green); }
 .item .tag { font-size: 13px; color: var(--green); font-weight: 800; min-height: 48px; display: flex; align-items: center; }
 .item .need { font-size: 12px; color: var(--muted); }
+.looks-box { background: var(--navy2); border-radius: 16px; padding: 12px; box-shadow: inset 0 0 0 2px rgba(255,210,63,.35); }
+.looks-box p { margin: 4px 0 10px; color: var(--muted); font-size: 14px; }
+.looks-box.off { opacity: .6; }
+.looks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.look-btn { min-height: 132px; padding: 8px 6px; border-radius: 16px; border: 3px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.look-btn svg { width: 64px; height: 68px; }
+.look-btn b { font: 400 16px var(--disp); color: #fff; }
+.look-btn small { font-size: 12px; color: var(--muted); line-height: 1.2; }
+.look-btn.on { border-color: var(--yellow); background: rgba(255,210,63,.2); box-shadow: 0 0 12px rgba(255,210,63,.4); }
+.look-btn.on b::after { content: ' ✓'; color: var(--yellow); }
+.look-btn:disabled { cursor: default; }
 
 /* ============ trofei ============ */
 .trofei-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
@@ -535,7 +547,7 @@ function toast(msg) {
 
 /* ---------------- salvataggio ---------------- */
 const SAVE_KEY = 'torri-dei-numeri-v1';
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 const ALL_TABLES = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 const DEFAULT_SAVE = {
   v: SAVE_VERSION,
@@ -546,6 +558,7 @@ const DEFAULT_SAVE = {
   equipped: [],                // stili attivi
   perks: [],                   // bonus di partenza comprati
   team: [],                    // ultima squadra scelta (max Rules.C.TEAM_MAX torri); vuota = tutte quelle possedute
+  caserma: 'cavalieri',        // aspetto dei soldatini della Caserma: 'cavalieri' o 'astronauti' (Rules.C.LOOKS)
   unlocked: 1,                 // mondo più alto sbloccato
   medals: {},                  // { "1": 3 } miglior medaglia per mondo (1 bronzo, 2 argento, 3 oro)
   stats: {},                   // { topic: { ok, ko } } per papà
@@ -591,6 +604,10 @@ function migrate(raw) {
     // v1.0 non aveva la squadra: resta vuota e il setup propone tutte le torri possedute (max 4)
     s.team = [];
   } else if (Array.isArray(raw.team)) s.team = cleanTeam(raw.team, s.owned);
+  if ((raw.v || 0) < 3) {
+    // fino alla v1.1 non c'era la Caserma: i soldatini partono come cavalieri
+    s.caserma = 'cavalieri';
+  } else if (typeof raw.caserma === 'string' && Rules.C.LOOKS[raw.caserma]) s.caserma = raw.caserma;
   if (raw.run && typeof raw.run === 'object' && raw.run.snap && Array.isArray(raw.run.snap.towers) && +raw.run.mondo >= 1 && +raw.run.mondo <= s.unlocked) s.run = raw.run;
   s.v = SAVE_VERSION;
   return s;
@@ -680,6 +697,8 @@ const Snd = (function () {
       if (kind === 'lob') tone(180, 0.12, 'triangle', 0.06, 90);
       else if (kind === 'chain') { noise(0.12, 0.12, 4000, 0.6); tone(1800, 0.1, 'sawtooth', 0.04, 400); }
       else if (kind === 'magic') tone(1200, 0.08, 'sine', 0.04, 1800);
+      else if (kind === 'sword') { noise(0.07, 0.1, 2600, 2); tone(1400, 0.05, 'triangle', 0.04, 900); }
+      else if (kind === 'ray') tone(1600, 0.1, 'square', 0.03, 2600);
       else noise(0.05, 0.08, 400, 0.8);
     },
     splash() { noise(0.2, 0.18, 300, 0.7); },
@@ -732,7 +751,7 @@ const Rules = (function () {
     RETRY_BONUS: 2,                    // ogni Riprova della stessa ondata: +2 risposte di preparazione
     BOMB_EVERY: 5, BOMB_BOSS_FRAC: 0.2, BOMB_ZEP_FRAC: 0.5, // bombardamento ogni 5 risposte "in più"
     BOLTS: { wave: 3, boss: 10, surplus: 1, winFirst: 25, winReplay: 10, gold: 10 },
-    TOWER_ORDER: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla'],
+    TOWER_ORDER: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla', 'caserma'],
     TOWERS: {
       cannone: {
         name: 'Cannone', kind: 'bullet', levels: [
@@ -765,8 +784,23 @@ const Rules = (function () {
           { dmg: 2, rate: 0.55, range: 100, chain: 58 },
           { dmg: 3, rate: 0.62, range: 108, chain: 62 },
           { dmg: 5, rate: 0.68, range: 116, chain: 66 }]
+      },
+      // Caserma: non spara, manda `units` soldatini al punto di raccolta (rally) sul percorso.
+      // range = dove cerca il rally; dmg/rate per soldatino (× C.LOOKS[look].dmg); walk = passo
+      caserma: {
+        name: 'Caserma', kind: 'units', levels: [
+          { units: 2, dmg: 1.4, rate: 1.0, range: 75, walk: 34 },
+          { units: 3, dmg: 2, rate: 1.1, range: 82, walk: 34 },
+          { units: 3, dmg: 3.2, rate: 1.35, range: 90, walk: 48 }]
       }
     },
+    // i due aspetti dei soldatini della Caserma (scelti nel Garage): cambiano portata e danno
+    LOOKS: {
+      cavalieri: { reach: 19, dmg: 1.3 },   // spada: da vicino, forte
+      astronauti: { reach: 45, dmg: 0.78 }    // pistola a raggi: da lontano, un po' meno
+    },
+    UNIT_DOOR: 10,                     // i soldatini escono dalla porta, sotto la Caserma
+    UNIT_BUMP_R: 9, UNIT_BUMP_T: 0.3,  // un palloncino che passa li fa solo saltellare
     // colore per HP attuale: verde, blu, rosso, viola, oro
     TIER_MAX: [6, 14, 30, 60, Infinity],
     // bilanciamento per mondo: moltiplicatori di HP e numero nemici
@@ -934,6 +968,7 @@ const Rules = (function () {
       buildLeft: 0, spotsOpen: 0, nextId: 1, boltsRun: 0, snap: null, retries: 0, born: []
     };
     s.nextType = s.owned[0];
+    s.look = C.LOOKS[opts.look] ? opts.look : 'cavalieri';
     if (opts.freeTower) {
       const m = getMap(mondo);
       s.towers.push(mkTower(m.order[0], 'cannone'));
@@ -1182,6 +1217,91 @@ const Rules = (function () {
     return Math.abs(da) <= L.cone + Math.asin(Math.min(1, r / dist));
   }
 
+  /* ---------- Caserma: soldatini ---------- */
+  // punto di raccolta: il punto del percorso, dentro il raggio e sullo schermo, più avanti lungo il percorso
+  function rallyPoint(mp, spot, range) {
+    const key = spot + ':' + range;
+    if (!mp.rally) mp.rally = {};
+    if (mp.rally[key]) return mp.rally[key];
+    const sp = mp.spots[spot];
+    let best = null, near = null, nd = Infinity;
+    for (let d = 0; d <= mp.path.total; d += 2) {
+      const p = posAt(mp.path, d);
+      if (p.x < 8 || p.x > C.VIEW_W - 8 || p.y < 8 || p.y > C.VIEW_H - 8) continue;
+      const dd = Math.hypot(p.x - sp.x, p.y - sp.y);
+      if (dd <= range) best = { x: p.x, y: p.y, ang: p.ang, d };
+      if (dd < nd) { nd = dd; near = { x: p.x, y: p.y, ang: p.ang, d }; }
+    }
+    mp.rally[key] = best || near;
+    return mp.rally[key];
+  }
+
+  // posto del soldatino i attorno al rally: due affiancati, il terzo un passo verso i mostri
+  const SLOTS = [[0, -8], [0, 8], [-11, 0]];
+  function unitSlot(rp, i) {
+    const [a, b] = SLOTS[i % SLOTS.length];
+    const c = Math.cos(rp.ang), sn = Math.sin(rp.ang);
+    return { x: rp.x + c * a - sn * b, y: rp.y + sn * a + c * b };
+  }
+
+  // crea i soldatini che mancano (all'inizio e dopo un potenziamento): escono dalla porta
+  function ensureUnits(s, t, L, mp, ev) {
+    if (!t.units) t.units = [];
+    const sp = mp.spots[t.spot];
+    while (t.units.length < L.units) {
+      const i = t.units.length;
+      t.units.push({ i, x: sp.x, y: sp.y + C.UNIT_DOOR, cd: 0, walk: true, face: 1, bump: 0 });
+      ev && ev.push({ type: 'unitOut', spot: t.spot, i });
+    }
+  }
+
+  // muove i soldatini verso il loro posto e, se fight, attacca il nemico più vicino a portata.
+  // I soldatini non bloccano i palloncini e non muoiono mai.
+  function unitsTick(s, t, L, mp, dt, ev, fight) {
+    ensureUnits(s, t, L, mp, ev);
+    const look = C.LOOKS[s.look] || C.LOOKS.cavalieri;
+    const rp = rallyPoint(mp, t.spot, L.range);
+    t.ang = rp.ang;
+    for (const u of t.units) {
+      const slot = unitSlot(rp, u.i);
+      const dx = slot.x - u.x, dy = slot.y - u.y, dist = Math.hypot(dx, dy), stepLen = L.walk * dt;
+      if (dist > 1e-6) {
+        if (dist <= stepLen) { u.x = slot.x; u.y = slot.y; } else { u.x += dx / dist * stepLen; u.y += dy / dist * stepLen; }
+        if (Math.abs(dx) > 0.3) u.face = dx > 0 ? 1 : -1;
+      }
+      u.walk = dist > stepLen;
+      if (u.bump > 0) u.bump = Math.max(0, u.bump - dt);
+      if (!fight) continue;
+      u.cd -= dt;
+      let best = null, bd = Infinity;
+      for (const e of s.enemies) {
+        if (!e.alive || !onScreen(e)) continue;
+        const dd = dist2(e, u);
+        const br = C.UNIT_BUMP_R + bulk(e);
+        if (!u.bump && dd <= br * br) u.bump = C.UNIT_BUMP_T;
+        if (u.walk || e.hp - e.pending <= 0) continue;
+        const r = look.reach + bulk(e);
+        if (dd <= r * r && dd < bd) { bd = dd; best = e; }
+      }
+      if (!best) { if (u.cd < 0) u.cd = 0; continue; }
+      u.face = best.x >= u.x ? 1 : -1;
+      if (u.cd <= 0) {
+        ev && ev.push({ type: 'strike', spot: t.spot, i: u.i, look: s.look, x: u.x, y: u.y, face: u.face, tx: best.x, ty: best.y, id: best.id });
+        damage(s, best, L.dmg * look.dmg, ev);
+        u.cd += 1 / L.rate;
+      }
+    }
+  }
+
+  // fuori dalla marcia (preparazione, fine ondata) i soldatini camminano soltanto
+  function walkUnits(s, dt, ev) {
+    const mp = getMap(s.mondo);
+    for (const t of s.towers) {
+      const def = C.TOWERS[t.type];
+      if (def.kind === 'units') unitsTick(s, t, def.levels[t.level - 1], mp, dt, ev, false);
+    }
+  }
+
   function findTarget(s, t, L, mp) {
     const sp = mp.spots[t.spot];
     let best = null;
@@ -1242,6 +1362,7 @@ const Rules = (function () {
     // torri
     for (const t of s.towers) {
       const def = C.TOWERS[t.type], L = def.levels[t.level - 1];
+      if (def.kind === 'units') { unitsTick(s, t, L, mp, dt, ev, true); continue; }
       t.cd -= dt;
       const e = findTarget(s, t, L, mp);
       if (!e) { if (t.cd < 0) t.cd = 0; continue; }
@@ -1311,6 +1432,7 @@ const Rules = (function () {
 
   // avanza con passi piccoli per stabilità (anche a velocità x2)
   function advance(s, dt, ev) {
+    if (s.phase === 'build' || s.phase === 'cleared') { walkUnits(s, Math.min(dt, 0.25), ev); return; }
     let left = Math.min(dt, 0.25);
     while (left > 1e-6 && s.phase === 'march') {
       const h = Math.min(left, 1 / 60);
@@ -1328,7 +1450,7 @@ const Rules = (function () {
   }
 
   return {
-    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, tierOf, zepCount, inCone,
+    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, tierOf, zepCount, inCone, rallyPoint, unitSlot, walkUnits,
     newRun, beginWave, startMarch, retryWave, resumeRun, persistentPart, answer, nextAction, towerAt,
     superReady, useSuper, step, advance, medalFor, clone, cycleType
   };
@@ -1683,7 +1805,7 @@ const Art = (function () {
   const FLAME_NOZZLE = lvl => 14 + lvl * 2.5;  // lunghezza dell'ugello del Lanciafiamme
   const PIP = lvl => [0, 1, 2].map(i => `<circle cx="${-9 + i * 9}" cy="21" r="3.6" fill="${i < lvl ? '#ffd23f' : 'rgba(0,0,0,.35)'}" stroke="${i < lvl ? '#8a5a00' : 'none'}" stroke-width="1"/>`).join('');
 
-  function tower(type, level, skins) {
+  function tower(type, level, skins, look) {
     skins = skins || [];
     const gold = skins.indexOf(type + '-oro') >= 0;
     let base = '', tur = '', top = '';
@@ -1725,6 +1847,22 @@ const Art = (function () {
         `<ellipse cx="-3" cy="${level >= 2 ? 4 : 0}" rx="9" ry="${level >= 2 ? 5.5 : 7}" fill="#ff5a3a" stroke="#8c1f10" stroke-width="1.5"/><ellipse cx="-5" cy="${level >= 2 ? 2.5 : -2}" rx="4" ry="1.6" fill="rgba(255,255,255,.45)"/>` +
         (level >= 3 ? `<rect x="-12" y="-1" width="6" height="2" fill="#ffd23f"/>` : '') +
         `<circle cx="${L + 4}" cy="0" r="2.2" fill="#ffb02e"/><circle cx="${L + 4}" cy="0" r="1" fill="#fff3b0"/>`;
+    } else if (type === 'caserma') {
+      // caserma: casetta di pietra con la porta (da qui escono i soldatini) e la bandiera del loro aspetto.
+      // Non ruota. Astronauti: tetto a cupola e bandiera con il pianeta; cavalieri: tetto rosso e spada.
+      const astro = look === 'astronauti';
+      base = `<rect x="-15" y="-11" width="30" height="23" rx="3" fill="#c7b08a" stroke="#6b5232" stroke-width="2.2"/>` +
+        `<path d="M-15 -3h30M-15 5h30M-7 -11v8M7 -11v8M0 -3v8M-10 5v7M10 5v7" stroke="#a48a62" stroke-width="1.2"/>` +
+        `<path d="M-6 12v-8a6 6 0 0 1 12 0v8z" fill="#4a2e14" stroke="#2a1a0a" stroke-width="1.2"/><circle cx="3.2" cy="8" r="1" fill="#ffd23f"/>`;
+      const roof = astro
+        ? `<path d="M-16 -11 A16 13 0 0 1 16 -11Z" fill="#9aa8c4" stroke="#4a5468" stroke-width="2"/><path d="M-8 -16 A9 7 0 0 1 4 -21" stroke="#e8eef8" stroke-width="2" fill="none" stroke-linecap="round"/>`
+        : `<path d="M-17.5 -10 L0 -22 L17.5 -10Z" fill="#d8452f" stroke="#7a1f12" stroke-width="2" stroke-linejoin="round"/><path d="M-9 -14 L0 -20 L9 -14" stroke="#ff8a6a" stroke-width="1.4" fill="none"/>`;
+      const win = level >= 2 ? `<rect x="-12.5" y="-8" width="5" height="4.5" rx="1" fill="#ffe98a" stroke="#6b5232" stroke-width="1"/><rect x="7.5" y="-8" width="5" height="4.5" rx="1" fill="#ffe98a" stroke="#6b5232" stroke-width="1"/>` : '';
+      const flag = astro
+        ? `<rect x="1" y="-31" width="12" height="8" rx="1" fill="#7b3fe4"/><circle cx="7" cy="-27" r="2.2" fill="#ffd23f"/><ellipse cx="7" cy="-27" rx="4" ry="1" fill="none" stroke="#7dffea" stroke-width=".9"/>`
+        : `<path d="M1 -31 h12 l-3 4 3 4 h-12z" fill="#3e6fd8"/><path d="M5 -29.5 L9.5 -24.5 M5 -24.5 L9.5 -29.5" stroke="#e8eef8" stroke-width="1.2"/>`;
+      top = roof + win + `<line x1="1" y1="${astro ? -23 : -21}" x2="1" y2="-31.5" stroke="#5a3a20" stroke-width="1.6"/>` + flag +
+        (level >= 3 ? `<path d="M-17.5 -10.5 h35" stroke="#ffd23f" stroke-width="2.4"/>` : '');
     } else {
       const hat = gold ? '#1b2a6b' : '#7b3fe4', hat2 = gold ? '#0b1440' : '#4a1d9c';
       base = `<circle r="15" fill="#9aa3b5" stroke="#5c6478" stroke-width="2.5"/><path d="M-15 0h30M-10 -11v6M10 -11v6M0 0v8M-8 8v5M8 8v5" stroke="#6f788c" stroke-width="1.5"/>`;
@@ -1737,9 +1875,37 @@ const Art = (function () {
     return `<ellipse cx="0" cy="13" rx="17" ry="6" fill="rgba(0,0,0,.25)"/><g class="t-base">${base}</g><g class="t-tur">${tur}</g><g class="t-top">${top}</g><g class="t-pips">${PIP(level)}</g>`;
   }
 
-  function towerIcon(type, skins, level) {
-    return `<svg viewBox="-26 -34 52 60">${tower(type, level || 1, skins).replace('<g class="t-tur">', '<g class="t-tur" transform="rotate(-35)">')}</svg>`;
+  function towerIcon(type, skins, level, look) {
+    return `<svg viewBox="-26 -34 52 60">${tower(type, level || 1, skins, look).replace('<g class="t-tur">', '<g class="t-tur" transform="rotate(-35)">')}</svg>`;
   }
+
+  /* ---------- soldatini della Caserma ---------- */
+  // Origine = piedi, guardano a destra (+x); alti ~13. Gambe in .u-l1/.u-l2 (MapView le fa camminare),
+  // tutto il resto in .u-up (respiro da fermi). UNIT_GUN = punta della pistola a raggi (origine del raggio).
+  const UNIT_GUN = [6.8, -6.2];
+  function unitInner(look) {
+    const astro = look === 'astronauti';
+    const leg = (x, c) => `<rect x="${x}" y="-4.2" width="2.3" height="4.2" rx=".9" fill="${c}" stroke="${astro ? '#8b95ab' : '#2e333d'}" stroke-width=".5"/>`;
+    let up;
+    if (astro) {
+      up = `<rect x="-5.4" y="-9.4" width="2.8" height="5.4" rx="1" fill="#8b95ab" stroke="#4a5468" stroke-width=".5"/>` +
+        `<rect x="-3.3" y="-8.8" width="6.6" height="5.4" rx="2" fill="#f4f7fb" stroke="#8b95ab" stroke-width=".7"/>` +
+        `<rect x="-1.2" y="-7.6" width="2.8" height="1.7" rx=".4" fill="#ff8c1a"/>` +
+        `<rect x="2.6" y="-7" width="4" height="1.7" rx=".6" fill="#7b3fe4"/><rect x="3.4" y="-5.8" width="1.2" height="1.8" rx=".3" fill="#4a1d9c"/><circle cx="${UNIT_GUN[0]}" cy="${UNIT_GUN[1]}" r=".9" fill="#7dffea"/>` +
+        `<circle cy="-11" r="3.3" fill="#f4f7fb" stroke="#8b95ab" stroke-width=".7"/><ellipse cx="1" cy="-11" rx="2.2" ry="1.8" fill="#3ec5ff" stroke="#1b6fa8" stroke-width=".4"/>` +
+        `<ellipse cx="1.7" cy="-11.7" rx=".8" ry=".45" fill="#fff"/><path d="M-1.6 -13.8 L-2.6 -15.6" stroke="#8b95ab" stroke-width=".6"/><circle cx="-2.6" cy="-15.6" r=".7" fill="#ff4d6d"/>`;
+    } else {
+      up = `<g class="u-sw"><path d="M4.2 -5.6 L4.2 -13.2" stroke="#e8eef8" stroke-width="1.3" stroke-linecap="round"/><path d="M2.7 -6.4 h3" stroke="#a36b00" stroke-width="1.1" stroke-linecap="round"/></g>` +
+        `<rect x="-3.4" y="-8.8" width="6.8" height="5.4" rx="1.6" fill="#c9d2e0" stroke="#4a5468" stroke-width=".7"/>` +
+        `<rect x="-3.4" y="-5.4" width="6.8" height="1.6" fill="#3e6fd8"/>` +
+        `<circle cy="-10.8" r="2.9" fill="#b8c2d4" stroke="#4a5468" stroke-width=".7"/><rect x=".3" y="-11.4" width="2.6" height=".9" rx=".3" fill="#1b2440"/>` +
+        `<path d="M-.6 -13.5 q-2.2 -1.8 -4 .4" stroke="#ff4d4d" stroke-width="1.5" fill="none" stroke-linecap="round"/>` +
+        `<path d="M-6 -8.6 h4.2 v3 q0 2.3 -2.1 3.5 q-2.1 -1.2 -2.1 -3.5z" fill="#3e6fd8" stroke="#1b2a6b" stroke-width=".6"/><path d="M-3.9 -8 v4.6 M-5.3 -6.4 h2.8" stroke="#ffd23f" stroke-width=".8"/>`;
+    }
+    return `<ellipse cy=".3" rx="4" ry="1.3" fill="rgba(0,0,0,.28)"/><g class="u-l1">${leg(-2.6, astro ? '#e8edf5' : '#5d6472')}</g><g class="u-l2">${leg(0.3, astro ? '#d5dce8' : '#4a5060')}</g><g class="u-up">${up}</g>`;
+  }
+  // icona grande di un soldatino (Garage, squadra)
+  function unitIcon(look) { return `<svg viewBox="-9 -17 18 19">${unitInner(look)}</svg>`; }
 
   /* ---------- nemici ---------- */
   function enemyInner(boss, skins) {
@@ -1893,7 +2059,7 @@ const Art = (function () {
       <text x="80" y="88" text-anchor="middle" font-family="Bungee, sans-serif" font-size="13" fill="#ffd23f">ih ih ih!</text></svg>`;
   }
 
-  return { ICONS, TESLA_ORB, FLAME_NOZZLE, tower, towerIcon, enemyInner, zepInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
+  return { ICONS, TESLA_ORB, FLAME_NOZZLE, UNIT_GUN, tower, towerIcon, unitInner, unitIcon, enemyInner, zepInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
 })();
 
 /* ---- 60-map.js ---- */
@@ -1908,6 +2074,9 @@ const MapView = (function () {
   const enemyNodes = new Map(), freeEnemies = [];
   const projNodes = new Map(), freeProj = { bullet: [], magic: [], lob: [] };
   const towerNodes = {};
+  const unitNodes = {};               // piazzola della Caserma → { g, flag, look, level, list: [nodi soldatino] }
+  const freeArcs = [], freeBeams = []; let strikeCount = 0;
+  const UNIT_K = 1.15;                // scala dei soldatini sulla mappa
   let spotNodes = [];
   const parts = []; const freeShards = []; const freeFlames = []; let flameCount = 0;
   const kidFrom = new Map();          // id figlio di Zeppelin → punto da cui "cade fuori"
@@ -1939,6 +2108,8 @@ const MapView = (function () {
     enemyNodes.clear(); freeEnemies.length = 0;
     projNodes.clear(); freeProj.bullet.length = 0; freeProj.magic.length = 0; freeProj.lob.length = 0;
     for (const k in towerNodes) delete towerNodes[k];
+    for (const k in unitNodes) delete unitNodes[k];
+    freeArcs.length = 0; freeBeams.length = 0; strikeCount = 0;
     parts.length = 0; freeShards.length = 0; freeFlames.length = 0; flameCount = 0; tweens.length = 0;
     kidFrom.clear();
     bossBar = null;
@@ -1990,9 +2161,11 @@ const MapView = (function () {
       return g;
     });
     L.ranges = svgEl('g', {}, svg);
+    L.rally = svgEl('g', {}, svg);
     L.shadows = svgEl('g', {}, svg);
     L.towers = svgEl('g', {}, svg);
     L.enemies = svgEl('g', {}, svg);
+    L.units = svgEl('g', {}, svg);
     castleNode = svgEl('g', {}, svg);
     castleNode.innerHTML = Art.castle(0, 0);
     castleNode._x = clamp(end.x, 26, 374); castleNode._y = clamp(end.y, 34, 278);
@@ -2056,7 +2229,7 @@ const MapView = (function () {
   function syncTowers(s, time) {
     for (const t of s.towers) {
       let node = towerNodes[t.spot];
-      const key = t.type + t.level + skins.join();
+      const key = t.type + t.level + skins.join() + (t.type === 'caserma' ? s.look : '');
       if (!node) {
         const sp = mp.spots[t.spot];
         node = svgEl('g', { transform: `translate(${sp.x} ${sp.y})` }, L.towers);
@@ -2064,7 +2237,7 @@ const MapView = (function () {
         towerNodes[t.spot] = node;
       }
       if (node._key !== key) {
-        node._in.innerHTML = Art.tower(t.type, t.level, skins);
+        node._in.innerHTML = Art.tower(t.type, t.level, skins, s.look);
         node._tur = node._in.querySelector('.t-tur');
         node._key = key;
         node._ang = null;
@@ -2074,6 +2247,84 @@ const MapView = (function () {
       if (t.type === 'fiamma') syncFlame(node, t, time);
     }
     for (const k in towerNodes) if (!s.towers.some(t => String(t.spot) === k)) { towerNodes[k].remove(); delete towerNodes[k]; }
+  }
+
+  /* ---------- soldatini della Caserma ---------- */
+  // bandierina gialla appena oltre il punto di raccolta, così si capisce dove vanno
+  function rallyFlag(rec, t) {
+    const rp = Rules.rallyPoint(mp, t.spot, C.TOWERS.caserma.levels[t.level - 1].range);
+    const x = rp.x + Math.cos(rp.ang) * 9, y = rp.y + Math.sin(rp.ang) * 9;
+    rec.flag.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    rec.flag.innerHTML = '<ellipse rx="3" ry="1.1" fill="rgba(0,0,0,.25)"/><line y2="-12" stroke="#5a3a20" stroke-width="1.3"/><path d="M0 -12 l7.5 2.6 -7.5 2.6z" fill="#ffd23f" stroke="#a36b00" stroke-width=".6"/>';
+  }
+  function syncUnits(s, time) {
+    const seen = {};
+    for (const t of s.towers) {
+      if (!t.units) continue;
+      seen[t.spot] = true;
+      let rec = unitNodes[t.spot];
+      if (rec && rec.look !== s.look) { rec.g.remove(); rec.flag.remove(); rec = null; }
+      if (!rec) rec = unitNodes[t.spot] = { g: svgEl('g', { class: 'units' }, L.units), flag: svgEl('g', { class: 'rally' }, L.rally), look: s.look, level: 0, list: [] };
+      if (rec.level !== t.level) { rec.level = t.level; rallyFlag(rec, t); }
+      while (rec.list.length < t.units.length) {
+        const n = svgEl('g', { class: 'unit ' + s.look }, rec.g);
+        n.innerHTML = Art.unitInner(s.look);
+        n._l1 = n.querySelector('.u-l1'); n._l2 = n.querySelector('.u-l2'); n._up = n.querySelector('.u-up'); n._sw = n.querySelector('.u-sw');
+        n._swing = 0; n._legs = true;
+        rec.list.push(n);
+      }
+      for (let i = 0; i < t.units.length; i++) {
+        const u = t.units[i], n = rec.list[i];
+        // contatto con un palloncino: un saltello, niente di più
+        const hop = !REDUCED && u.bump > 0 ? Math.sin((1 - u.bump / C.UNIT_BUMP_T) * Math.PI) * 3.5 : 0;
+        n.setAttribute('transform', `translate(${u.x.toFixed(1)} ${(u.y - hop).toFixed(1)}) scale(${(u.face * UNIT_K).toFixed(2)} ${UNIT_K})`);
+        if (REDUCED) continue;
+        const ph = time * 15 + i * 1.7;
+        if (u.walk) {
+          // passo: gambe alternate e un piccolo su e giù
+          const a = Math.sin(ph) * 30;
+          n._l1.setAttribute('transform', `rotate(${a.toFixed(0)} -1.4 -4)`);
+          n._l2.setAttribute('transform', `rotate(${(-a).toFixed(0)} 1.4 -4)`);
+          n._up.setAttribute('transform', `translate(0 ${(-Math.abs(Math.cos(ph)) * 0.7).toFixed(2)})`);
+          n._legs = true;
+        } else {
+          if (n._legs) { n._l1.removeAttribute('transform'); n._l2.removeAttribute('transform'); n._legs = false; }
+          n._up.setAttribute('transform', `translate(0 ${(Math.sin(time * 3 + i * 2.1) * 0.45).toFixed(2)})`);
+        }
+        if (n._sw) {
+          const k = n._swing > time ? 1 - (n._swing - time) / 0.18 : 1;
+          n._sw.setAttribute('transform', k < 1 ? `rotate(${(-70 + 140 * k).toFixed(0)} 4.2 -6)` : '');
+        }
+      }
+    }
+    for (const k in unitNodes) if (!seen[k]) { unitNodes[k].g.remove(); unitNodes[k].flag.remove(); delete unitNodes[k]; }
+  }
+
+  // colpo di un soldatino: arco della spada (cavalieri) o raggio corto (astronauti), nodi riusati
+  function strike(ev, time) {
+    const dx = ev.tx - ev.x, dy = ev.ty - (ev.y - 6), a = Math.atan2(dy, dx);
+    if (ev.look === 'astronauti') {
+      let g = freeBeams.pop();
+      if (!g) {
+        g = svgEl('g', {}, L.fx);
+        g._glow = svgEl('line', { stroke: 'rgba(125,255,234,.4)', 'stroke-width': 4.5, 'stroke-linecap': 'round' }, g);
+        g._core = svgEl('line', { stroke: '#eafffb', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, g);
+      }
+      const gx = ev.x + ev.face * Art.UNIT_GUN[0] * UNIT_K, gy = ev.y + Art.UNIT_GUN[1] * UNIT_K;
+      for (const l of [g._glow, g._core]) { l.setAttribute('x1', gx.toFixed(1)); l.setAttribute('y1', gy.toFixed(1)); l.setAttribute('x2', ev.tx.toFixed(1)); l.setAttribute('y2', ev.ty.toFixed(1)); }
+      g.style.display = ''; strikeCount++;
+      tween(0.13, u => g.setAttribute('opacity', (1 - u * u).toFixed(2)), () => { g.style.display = 'none'; freeBeams.push(g); strikeCount--; });
+      return;
+    }
+    let n = freeArcs.pop();
+    if (!n) n = svgEl('path', { fill: 'none', stroke: '#ffffff', 'stroke-width': 2.4, 'stroke-linecap': 'round' }, L.fx);
+    const cx = ev.x + ev.face * 3, cy = ev.y - 7, r = 9;
+    const a0 = a - 1.1, a1 = a + 1.1;
+    n.setAttribute('d', `M${(cx + r * Math.cos(a0)).toFixed(1)} ${(cy + r * Math.sin(a0)).toFixed(1)} A${r} ${r} 0 0 1 ${(cx + r * Math.cos(a1)).toFixed(1)} ${(cy + r * Math.sin(a1)).toFixed(1)}`);
+    n.style.display = ''; strikeCount++;
+    tween(0.18, u => n.setAttribute('opacity', (1 - u).toFixed(2)), () => { n.style.display = 'none'; freeArcs.push(n); strikeCount--; });
+    const rec = unitNodes[ev.spot];
+    if (rec && rec.list[ev.i]) rec.list[ev.i]._swing = time + 0.18;
   }
 
   /* ---------- nemici ---------- */
@@ -2311,6 +2562,8 @@ const MapView = (function () {
   function fx(ev, s, time) {
     switch (ev.type) {
       case 'spawn': if (ev.kid) kidFrom.set(ev.id, { x: ev.fromX, y: ev.fromY }); break;
+      case 'strike': strike(ev, time); break;
+      case 'unitOut': if (!REDUCED) { const sp = mp.spots[ev.spot]; ring(sp.x, sp.y + C.UNIT_DOOR, 2, 10, '#e8dcc0', 0.3, 2); } break;
       case 'chain': {
         const sp = mp.spots[ev.spot];
         chainBolt([[sp.x, sp.y + Art.TESLA_ORB]].concat(ev.pts), ev.level);
@@ -2391,6 +2644,7 @@ const MapView = (function () {
     if (!svg) return;
     updateSpots(s);
     syncTowers(s, time);
+    syncUnits(s, time);
     renderEnemies(s, time);
     renderProjectiles(s);
     // particelle
@@ -2430,7 +2684,8 @@ const MapView = (function () {
   }
 
   function setSkins(list) { skins = list || []; }
-  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length, flames: flameCount, chains: L.top ? L.top.querySelectorAll('.chain').length : 0 }; }
+  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length, flames: flameCount, chains: L.top ? L.top.querySelectorAll('.chain').length : 0,
+    units: L.units ? L.units.querySelectorAll('.unit').length : 0, strikes: strikeCount }; }
 
   // anteprima piccola della mappa (schermata mondi)
   function thumb(m) {
@@ -2478,6 +2733,7 @@ const Game = (function () {
   function runOpts() {
     return {
       owned: teamFor(SAVE),
+      look: SAVE.caserma,
       bonusHearts: hasPerk('cuori') ? 2 : 0,
       freeTower: hasPerk('torre'),
       superStart: hasPerk('super') ? Math.floor(C.SUPER_MAX / 2) : 0
@@ -2567,12 +2823,13 @@ const Game = (function () {
           break;
         case 'build':
           Snd.build(); SAVE.totals.built++;
-          radio('Nuova torre: ' + C.TOWERS[e.tower].name + '! Pronti, fuoco!');
+          radio(e.tower === 'caserma' ? 'Nuova Caserma! Escono ' + (s.look === 'astronauti' ? 'gli astronauti' : 'i cavalieri') + ' e vanno alla bandierina.' : 'Nuova torre: ' + C.TOWERS[e.tower].name + '! Pronti, fuoco!');
           renderChips(); renderCharge();
           break;
         case 'upgrade':
           Snd.upgrade();
-          radio('Torre potenziata! ' + C.TOWERS[e.tower].name + ' livello ' + e.level + '.');
+          radio(e.tower === 'caserma' ? 'Caserma livello ' + e.level + '! ' + (e.level === 2 ? 'Esce un altro ' + (s.look === 'astronauti' ? 'astronauta' : 'cavaliere') + '!' : 'Soldatini più forti e veloci!')
+            : 'Torre potenziata! ' + C.TOWERS[e.tower].name + ' livello ' + e.level + '.');
           renderCharge();
           break;
         case 'charge': Snd.charge(); renderCharge(); radio('Carica ' + e.energy + '/' + e.cost + ': ancora ' + (e.cost - e.energy) + (e.cost - e.energy === 1 ? ' risposta giusta' : ' risposte giuste') + '!'); break;
@@ -2595,6 +2852,7 @@ const Game = (function () {
           break;
         case 'fire': Snd.shot(C.TOWERS[e.tower].kind); break;
         case 'chain': Snd.shot('chain'); break;
+        case 'strike': Snd.shot(e.look === 'astronauti' ? 'ray' : 'sword'); break;
         case 'flame': if (e.n) Snd.flame(); break;
         case 'spawn':
           if (e.zep && !zepSeen) { zepSeen = true; radio('Arriva uno Zeppelin! È lento ma robusto: dentro ci sono altri mostriciattoli.'); }
@@ -2659,13 +2917,13 @@ const Game = (function () {
 
   function renderChips() {
     const box = $('#type-chips');
-    const want = s.owned.join();
+    const want = s.owned.join() + s.look;
     if (box._k !== want) {
       box._k = want;
       box.innerHTML = '';
       $('.next-tower').classList.toggle('many', s.owned.length >= 4);
       s.owned.forEach(t => {
-        const b = h('button', 'type-chip', Art.towerIcon(t, SAVE.equipped));
+        const b = h('button', 'type-chip', Art.towerIcon(t, SAVE.equipped, 1, s.look));
         b.setAttribute('aria-label', C.TOWERS[t].name);
         b.dataset.type = t;
         b.addEventListener('click', () => { s.nextType = t; Snd.click(); renderChips(); radio('Prossima torre: ' + C.TOWERS[t].name + '.'); });
@@ -2987,6 +3245,7 @@ const UI = (function () {
     { id: 'mago', kind: 'tower', name: 'Mago', price: 100, desc: 'Arriva su tutta la mappa, ma fa poco male.' },
     { id: 'fiamma', kind: 'tower', name: 'Lanciafiamme', price: 160, desc: 'Da vicino brucia tutti i mostri davanti a sé. Fortissimo nelle curve!' },
     { id: 'tesla', kind: 'tower', name: 'Torre Tesla', price: 220, desc: 'Un fulmine che salta da un mostro all\'altro: ne colpisce 5 insieme!' },
+    { id: 'caserma', kind: 'tower', name: 'Caserma', price: 180, desc: 'Manda soldatini sul percorso: cavalieri o astronauti, scegli tu!' },
     { id: 'torre', kind: 'perk', name: 'Torre in regalo', price: 50, desc: 'Un Cannone già pronto all\'inizio di ogni mondo.' },
     { id: 'super', kind: 'perk', name: 'Super carico', price: 70, desc: 'Il Super Fulmine parte già mezzo carico.' },
     { id: 'cuori', kind: 'perk', name: 'Cuori extra', price: 90, desc: 'Inizi ogni mondo con 2 cuori in più.' },
@@ -3075,7 +3334,8 @@ const UI = (function () {
     C.TOWER_ORDER.forEach(t => {
       const own = SAVE.owned.indexOf(t) >= 0, on = team.indexOf(t) >= 0;
       const b = h('button', 'team-item' + (own ? '' : ' off') + (on ? ' on' : ''),
-        Art.towerIcon(t, SAVE.equipped) + '<span>' + (TEAM_LABEL[t] || esc(C.TOWERS[t].name)) + '</span>' + (own ? '' : '<small>nel garage</small>'));
+        Art.towerIcon(t, SAVE.equipped, 1, SAVE.caserma) + '<span>' + (TEAM_LABEL[t] || esc(C.TOWERS[t].name)) + '</span>' +
+        (own ? (t === 'caserma' ? '<small>' + SAVE.caserma + '</small>' : '') : '<small>nel garage</small>'));
       b.dataset.type = t;
       b.setAttribute('aria-pressed', on);
       b.addEventListener('click', () => {
@@ -3118,7 +3378,7 @@ const UI = (function () {
     return SAVE.skins.indexOf(it.id) >= 0;
   }
   function itemPreview(it) {
-    if (it.kind === 'tower') return Art.towerIcon(it.id, SAVE.equipped, 2).replace('<svg', '<svg class="prev"');
+    if (it.kind === 'tower') return Art.towerIcon(it.id, SAVE.equipped, 2, SAVE.caserma).replace('<svg', '<svg class="prev"');
     if (it.kind === 'skin' && it.tower) return Art.towerIcon(it.tower, [it.id], 2).replace('<svg', '<svg class="prev"');
     if (it.kind === 'skin') return `<svg class="prev" viewBox="-16 -24 32 40"><g class="tier-1">${Art.enemyInner(false, [it.id])}</g></svg>`;
     if (it.id === 'cuori') return `<svg class="prev" viewBox="0 0 24 22">${Art.ICONS.heart.replace(/<\/?svg[^>]*>/g, '')}</svg>`;
@@ -3136,6 +3396,7 @@ const UI = (function () {
       SHOP.filter(it => it.kind === kind).forEach(it => {
         const have = owns(it);
         const card = h('div', 'item' + (have ? ' owned' : ''));
+        card.dataset.id = it.id;
         card.innerHTML = itemPreview(it) + `<div class="nm">${esc(it.name)}</div><div class="ds">${esc(it.desc)}</div>`;
         if (have && it.kind === 'skin') {
           const on = skinOn(it.id);
@@ -3160,8 +3421,39 @@ const UI = (function () {
         grid.appendChild(card);
       });
       box.appendChild(grid);
+      if (kind === 'tower') box.appendChild(looksBox());
     }
     showScreen('scr-garage');
+  }
+
+  // Soldati della Caserma: due tasti grandi con i due aspetti (cambia anche come combattono)
+  const LOOK_INFO = {
+    cavalieri: { name: 'Cavalieri', line: 'Spada e scudo: colpiscono forte, da vicino.' },
+    astronauti: { name: 'Astronauti', line: 'Pistola a raggi: sparano da lontano.' }
+  };
+  function looksBox() {
+    const own = SAVE.owned.indexOf('caserma') >= 0;
+    const box = h('div', 'looks-box' + (own ? '' : ' off'));
+    box.id = 'caserma-looks';
+    box.innerHTML = '<h3>Soldati della Caserma</h3><p>I cavalieri colpiscono forte da vicino, gli astronauti sparano da lontano.' +
+      (own ? ' Tocca chi vuoi mandare in battaglia!' : ' Compra la Caserma per sceglierli.') + '</p>';
+    const row = h('div', 'looks');
+    Object.keys(LOOK_INFO).forEach(k => {
+      const on = SAVE.caserma === k;
+      const b = h('button', 'look-btn' + (on ? ' on' : ''), Art.unitIcon(k) + `<b>${LOOK_INFO[k].name}</b><small>${LOOK_INFO[k].line}</small>`);
+      b.dataset.look = k;
+      b.setAttribute('aria-pressed', on);
+      b.disabled = !own;
+      b.addEventListener('click', () => {
+        if (SAVE.caserma === k) return;
+        SAVE.caserma = k; persist(); Snd.click();
+        toast(k === 'astronauti' ? 'Astronauti pronti al lancio!' : 'Cavalieri pronti alla battaglia!');
+        garage();
+      });
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+    return box;
   }
   function buy(it) {
     if (SAVE.bolts < it.price || owns(it)) return;
@@ -3176,7 +3468,8 @@ const UI = (function () {
     else { SAVE.skins.push(it.id); SAVE.equipped.push(it.id); }
     persist();
     Snd.init(); Snd.upgrade();
-    toast(it.kind === 'tower' ? (SAVE.team.indexOf(it.id) >= 0 ? it.name + ' è nella tua squadra!' : it.name + ' è tua! Mettila in squadra prima di giocare.') : 'Comprato: ' + it.name + '!');
+    toast(it.id === 'caserma' ? 'Caserma comprata! Scegli cavalieri o astronauti qui sotto.'
+      : it.kind === 'tower' ? (SAVE.team.indexOf(it.id) >= 0 ? it.name + ' è nella tua squadra!' : it.name + ' è tua! Mettila in squadra prima di giocare.') : 'Comprato: ' + it.name + '!');
     garage();
   }
 
