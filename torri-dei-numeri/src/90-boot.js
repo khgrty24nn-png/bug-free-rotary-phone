@@ -22,7 +22,7 @@ function boot() {
   UI.wire();
   UI.home();
   if (window.__TDN_TEST__ === true) {
-    window.__tdn = Object.assign(Game.testApi(), { save: () => SAVE, ui: UI, rules: Rules, questions: Questions, storageOK: () => storageOK });
+    window.__tdn = Object.assign(Game.testApi(), { save: () => SAVE, ui: UI, rules: Rules, questions: Questions, art: Art, storageOK: () => storageOK });
   }
 }
 

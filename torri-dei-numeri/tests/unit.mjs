@@ -90,5 +90,124 @@ for (let m = 1; m <= 6; m++) {
   ok(r.towers.some(t => t.type === 'catapulta'), 'tipi torre alternati');
 }
 
+// 4. torri nuove, Zeppelin, squadra (batch A)
+const C = Rules.C;
+// stato pronto per la marcia con le torri date (spot, type, level) e nessuno in coda
+function arena(mondo, towers) {
+  const s = Rules.newRun(mondo, { owned: C.TOWER_ORDER });
+  Rules.beginWave(s, []);
+  s.queue = []; s.phase = 'march'; s.spotsOpen = 8;
+  for (const [spot, type, level] of towers) s.towers.push({ spot, type, level: level || 1, cd: 0, ang: 0 });
+  return s;
+}
+function put(s, d, extra) {
+  const mp = Rules.getMap(s.mondo), p = Rules.posAt(mp.path, d);
+  const e = Object.assign({ id: s.nextId++, hp: 50, maxHp: 50, d, x: p.x, y: p.y, ang: p.ang, speed: 0, boss: false, pending: 0, alive: true }, extra || {});
+  s.enemies.push(e);
+  return e;
+}
+// primo punto del percorso (passo 1) entro il raggio r dalla piazzola
+function firstInRange(mondo, spot, r) {
+  const mp = Rules.getMap(mondo), sp = mp.spots[spot];
+  for (let d = 0; d < mp.path.total; d += 1) { const p = Rules.posAt(mp.path, d); if (Math.hypot(p.x - sp.x, p.y - sp.y) <= r && p.x > 0 && p.y > 0) return d; }
+  return -1;
+}
+{
+  // Tesla: al massimo 5 nemici diversi, ognuno entro la distanza di salto dal precedente
+  const spot = Rules.getMap(1).order[0];
+  const L = C.TOWERS.tesla.levels[0];
+  const s = arena(1, [[spot, 'tesla', 1]]);
+  const d0 = firstInRange(1, spot, L.range - 5);
+  for (let k = 0; k < 8; k++) put(s, d0 + 20 + k * 14);
+  const ev = [];
+  Rules.step(s, 1e-4, ev);
+  const ch = ev.filter(e => e.type === 'chain');
+  ok(ch.length === 1, 'tesla spara un fulmine: ' + ch.length);
+  ok(ch[0] && ch[0].ids.length === C.CHAIN_MAX && new Set(ch[0].ids).size === C.CHAIN_MAX, 'tesla colpisce 5 nemici diversi');
+  ok(ch[0] && ch[0].pts.every((p, i) => !i || Math.hypot(p[0] - ch[0].pts[i - 1][0], p[1] - ch[0].pts[i - 1][1]) <= L.chain + 0.5), 'salti entro la distanza');
+  ok(s.enemies.filter(e => e.hp < 50).length === C.CHAIN_MAX, 'danno solo ai 5 colpiti');
+  // nemici troppo lontani tra loro: il fulmine non salta
+  const s2 = arena(1, [[spot, 'tesla', 1]]);
+  put(s2, d0 + 20); put(s2, d0 + 20 + L.chain + 25);
+  const ev2 = [];
+  Rules.step(s2, 1e-4, ev2);
+  const c2 = ev2.find(e => e.type === 'chain');
+  ok(c2 && c2.ids.length === 1, 'tesla: niente salto oltre la distanza (' + (c2 && c2.ids.length) + ')');
+}
+{
+  // Lanciafiamme: brucia solo chi è nel cono
+  const L = C.TOWERS.fiamma.levels[0], sp = { x: 0, y: 0 };
+  const at = (x, y, extra) => Object.assign({ x, y, boss: false }, extra || {});
+  ok(Rules.inCone(sp, 0, L, at(40, 0)), 'cono: davanti');
+  ok(Rules.inCone(sp, 0, L, at(40, 20)), 'cono: davanti di lato');
+  ok(!Rules.inCone(sp, 0, L, at(40, 40)), 'cono: fuori angolo');
+  ok(!Rules.inCone(sp, 0, L, at(-40, 0)), 'cono: dietro');
+  ok(!Rules.inCone(sp, 0, L, at(L.range + 10, 0)), 'cono: troppo lontano');
+  ok(Rules.inCone(sp, Math.PI / 2, L, at(0, 50)), 'cono: ruota con la mira');
+  // nel gioco: un nemico davanti viene bruciato, uno dall'altra parte della torre no
+  const mondo = 1, spot = Rules.getMap(mondo).order[0];
+  const s = arena(mondo, [[spot, 'fiamma', 1]]);
+  const d0 = firstInRange(mondo, spot, L.range - 4);
+  const front = put(s, d0 + 6);
+  const mp = Rules.getMap(mondo), p = mp.spots[spot];
+  const back = put(s, d0 + 6); back.x = p.x - (front.x - p.x); back.y = p.y - (front.y - p.y); back.d = 0;
+  const ev = [];
+  Rules.step(s, 1e-4, ev);
+  const fl = ev.filter(e => e.type === 'flame');
+  ok(fl.length === 1 && fl[0].n === 1, 'fiamma: un colpo, un nemico nel cono');
+  ok(front.hp < 50 && back.hp === 50, 'fiamma: brucia davanti, non dietro');
+  ok(ev.some(e => e.type === 'hurt' && e.burn), 'fiamma: evento bruciatura');
+}
+{
+  // Zeppelin: quando scoppia libera i figli al posto giusto; se entra costa 2 cuori
+  const s = arena(2, []);
+  const z = put(s, 200, { zep: true, hp: 1, maxHp: 2, kids: 5, kidHp: 3 });
+  s.superMeter = C.SUPER_MAX;
+  const ev = [];
+  ok(Rules.useSuper(s, ev), 'super usato sullo zeppelin');
+  const kids = s.enemies.filter(e => e.kid);
+  ok(!z.alive && kids.length === 5, 'zeppelin scoppiato: 5 figli (' + kids.length + ')');
+  ok(kids.every((e, k) => Math.abs(e.d - (200 - k * C.ZEP_KID_GAP)) < 1e-6 && e.hp === 3 && !e.zep), 'figli indietro lungo il percorso, vita giusta');
+  const pk = Rules.posAt(Rules.getMap(2).path, 200 - 2 * C.ZEP_KID_GAP);
+  ok(Math.hypot(kids[2].x - pk.x, kids[2].y - pk.y) < 1e-6, 'figli sul percorso');
+  ok(ev.filter(e => e.type === 'spawn' && e.kid).length === 5 && ev.some(e => e.type === 'pop' && e.zep), 'eventi pop e spawn dei figli');
+  // i figli non contano per MAX_LIVE
+  const s2 = arena(2, []);
+  for (let i = 0; i < C.MAX_LIVE; i++) put(s2, 10 + i);
+  put(s2, 300, { zep: true, hp: 1, maxHp: 2, kids: 6, kidHp: 3 });
+  s2.superMeter = C.SUPER_MAX; Rules.useSuper(s2, []);
+  ok(s2.enemies.filter(e => e.kid).length === 6, 'figli oltre il limite MAX_LIVE');
+  // leak
+  const s3 = arena(2, []);
+  const h0 = s3.hearts;
+  put(s3, Rules.getMap(2).path.total - 0.01, { zep: true, speed: 30, kids: 5, kidHp: 3 });
+  const ev3 = [];
+  Rules.step(s3, 0.05, ev3);
+  ok(s3.hearts === h0 - C.ZEP_LEAK && C.ZEP_LEAK === 2, 'zeppelin nel castello: −2 cuori');
+  ok(ev3.some(e => e.type === 'leak' && e.zep && e.cost === 2), 'evento leak zeppelin');
+  // ondate: mai nelle prime tre, nel Mondo 1 solo 8 (uno) e 9 (due)
+  for (let m = 1; m <= 6; m++) for (let w = 1; w <= 3; w++) ok(!Rules.waveSpec(m, w).enemies.some(e => e.zep), `niente zeppelin mondo ${m} ondata ${w}`);
+  const m1 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(w => Rules.waveSpec(1, w).enemies.filter(e => e.zep).length);
+  ok(m1.join() === '0,0,0,0,0,0,0,1,2,0', 'zeppelin nel mondo 1: ' + m1.join());
+  ok(Rules.waveSpec(6, 9).enemies.filter(e => e.zep).length >= 2, 'più zeppelin nei mondi avanti');
+  const ws = Rules.waveSpec(4, 8).enemies;
+  ok(ws.every((e, i) => !i || e.at >= ws[i - 1].at), 'coda ordinata per tempo');
+}
+{
+  // squadra: la rotazione usa solo le torri scelte
+  const s = Rules.newRun(1, { owned: ['tesla', 'mago'] });
+  ok(s.owned.join() === 'mago,tesla' && s.nextType === 'mago', 'squadra senza cannone: ' + s.owned.join());
+  Rules.beginWave(s, []);
+  for (let i = 0; i < 3; i++) Rules.answer(s, true, []);
+  ok(s.towers.map(t => t.type).join() === 'mago,tesla,mago', 'rotazione nella squadra: ' + s.towers.map(t => t.type).join());
+  const s2 = Rules.newRun(1, { owned: C.TOWER_ORDER });
+  ok(s2.owned.length === C.TEAM_MAX, 'squadra al massimo ' + C.TEAM_MAX);
+  const s3 = Rules.newRun(1, {});
+  ok(s3.owned.join() === 'cannone', 'senza squadra: solo cannone');
+  // la squadra resta dopo Riprova
+  s.hearts = 0; s.phase = 'over'; Rules.retryWave(s, []);
+  ok(s.owned.join() === 'mago,tesla', 'riprova: stessa squadra');
+}
+
 if (fails) { console.log(`\n${fails} test falliti`); process.exit(1); }
 console.log('\nunit OK');

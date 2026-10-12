@@ -8,8 +8,9 @@ const Game = (function () {
   let mondo = 1, speed = 1, credited = 0;
   let q = null, qCount = 0, recent = [], review = [], locked = false, waiting = false;
   let timers = [];
-  let strikeKind = null, shownHearts = 0;
+  let strikeKind = null, shownHearts = 0, zepSeen = false;
   let onExit = null;
+  const seenCount = {};             // eventi visti (solo per i test)
 
   /* ---------- timer di gioco (si fermano in pausa) ---------- */
   function later(sec, fn) { timers.push({ t: sec, fn }); }
@@ -22,7 +23,7 @@ const Game = (function () {
 
   function runOpts() {
     return {
-      owned: SAVE.owned.slice(),
+      owned: teamFor(SAVE),
       bonusHearts: hasPerk('cuori') ? 2 : 0,
       freeTower: hasPerk('torre'),
       superStart: hasPerk('super') ? Math.floor(C.SUPER_MAX / 2) : 0
@@ -98,6 +99,8 @@ const Game = (function () {
     if (!ev.length) return;
     const list = ev; ev = [];
     for (const e of list) {
+      seenCount[e.type] = (seenCount[e.type] || 0) + 1;
+      if (e.type === 'pop' && e.zep) seenCount.zepPop = (seenCount.zepPop || 0) + 1;
       if (e.type === 'zap') { if (strikeKind === 'bomb') MapView.bombAt(e.x, e.y); else MapView.fx(e, s, time); continue; }
       MapView.fx(e, s, time);
       switch (e.type) {
@@ -110,7 +113,7 @@ const Game = (function () {
           break;
         case 'build':
           Snd.build(); SAVE.totals.built++;
-          radio('Nuova torre! ' + C.TOWERS[e.tower].name + ' pronto a sparare.');
+          radio('Nuova torre: ' + C.TOWERS[e.tower].name + '! Pronti, fuoco!');
           renderChips(); renderCharge();
           break;
         case 'upgrade':
@@ -134,12 +137,18 @@ const Game = (function () {
           Snd.pop(e.boss);
           SAVE.totals.popped++;
           if (e.boss) { SAVE.totals.bosses++; Snd.fanfare(); radio('Boss scoppiato! +' + e.bolts + ' bulloni!'); shake(); }
+          else if (e.zep) radio('Zeppelin scoppiato! Escono i mostriciattoli!');
           break;
         case 'fire': Snd.shot(C.TOWERS[e.tower].kind); break;
+        case 'chain': Snd.shot('chain'); break;
+        case 'flame': if (e.n) Snd.flame(); break;
+        case 'spawn':
+          if (e.zep && !zepSeen) { zepSeen = true; radio('Arriva uno Zeppelin! È lento ma robusto: dentro ci sono altri mostriciattoli.'); }
+          break;
         case 'splash': Snd.splash(); break;
         case 'leak':
           Snd.leak();
-          radio(e.boss ? 'Il boss è entrato nel castello! −3 cuori' : 'Un mostriciattolo è entrato nel castello!');
+          radio(e.boss ? 'Il boss è entrato nel castello! −' + e.cost + ' cuori' : e.zep ? 'Uno Zeppelin è entrato nel castello! −' + e.cost + ' cuori' : 'Un mostriciattolo è entrato nel castello!');
           renderHearts(true);
           break;
         case 'cleared':
@@ -161,13 +170,14 @@ const Game = (function () {
   }
 
   function onWave(e) {
+    zepSeen = false;
     floatPanel(false);
     renderHearts(false);
     const chip = $('#wave-chip');
     chip.textContent = 'Ondata ' + e.wave + '/' + C.WAVES;
     chip.classList.toggle('boss', !!e.boss);
     // anteprima dei nemici in arrivo (pallini colorati)
-    const dots = s.queue.slice(0, 40).map(qe => `<i style="background:${qe.boss ? '#ff5fb0' : ['#4cd964', '#3e9bff', '#ff4d4d', '#a55cff', '#ffc21a'][Rules.tierOf(qe.hp)]};${qe.boss ? 'width:22px;height:22px' : ''}"></i>`).join('');
+    const dots = s.queue.slice(0, 40).map(qe => `<i style="background:${qe.boss ? '#ff5fb0' : qe.zep ? '#7f9cc9' : ['#4cd964', '#3e9bff', '#ff4d4d', '#a55cff', '#ffc21a'][Rules.tierOf(qe.hp)]};${qe.boss ? 'width:22px;height:22px' : qe.zep ? 'width:24px;height:12px;border-radius:6px' : ''}"></i>`).join('');
     const extra = s.waveRetries ? ' (+' + C.RETRY_BONUS * s.waveRetries + ' per la Riprova!)' : '';
     banner(e.boss ? 'Arriva il BOSS!' : 'Ondata ' + e.wave + '!', 'Rispondi a ' + s.buildLeft + ' domande per preparare le torri' + extra, !!e.boss, 2.6, dots);
     if (e.boss) Snd.fanfare(); else Snd.trumpet();
@@ -199,6 +209,7 @@ const Game = (function () {
     if (box._k !== want) {
       box._k = want;
       box.innerHTML = '';
+      $('.next-tower').classList.toggle('many', s.owned.length >= 4);
       s.owned.forEach(t => {
         const b = h('button', 'type-chip', Art.towerIcon(t, SAVE.equipped));
         b.setAttribute('aria-label', C.TOWERS[t].name);
@@ -422,6 +433,9 @@ const Game = (function () {
       win: () => { s.wave = C.WAVES; s.queue = []; s.enemies = []; s.phase = 'march'; },
       skipWave: () => { s.queue = []; s.enemies = []; },
       live: () => MapView.liveCounts(),
+      // mette un nemico in testa alla coda (es. { zep: true, hp: 30, kids: 5, kidHp: 2 })
+      addEnemy: (q) => { s.queue.unshift(Object.assign({ at: 0, hp: 5, boss: false }, q)); },
+      seen: () => seenCount,
       timers: () => timers.length
     };
   }

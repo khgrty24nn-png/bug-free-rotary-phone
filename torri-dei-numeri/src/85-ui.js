@@ -14,6 +14,8 @@ const UI = (function () {
   const SHOP = [
     { id: 'catapulta', kind: 'tower', name: 'Catapulta', price: 60, desc: 'Lancia sassi che colpiscono tanti mostri insieme.' },
     { id: 'mago', kind: 'tower', name: 'Mago', price: 100, desc: 'Arriva su tutta la mappa, ma fa poco male.' },
+    { id: 'fiamma', kind: 'tower', name: 'Lanciafiamme', price: 160, desc: 'Da vicino brucia tutti i mostri davanti a sé. Fortissimo nelle curve!' },
+    { id: 'tesla', kind: 'tower', name: 'Torre Tesla', price: 220, desc: 'Un fulmine che salta da un mostro all\'altro: ne colpisce 5 insieme!' },
     { id: 'torre', kind: 'perk', name: 'Torre in regalo', price: 50, desc: 'Un Cannone già pronto all\'inizio di ogni mondo.' },
     { id: 'super', kind: 'perk', name: 'Super carico', price: 70, desc: 'Il Super Fulmine parte già mezzo carico.' },
     { id: 'cuori', kind: 'perk', name: 'Cuori extra', price: 90, desc: 'Inizi ogni mondo con 2 cuori in più.' },
@@ -87,14 +89,38 @@ const UI = (function () {
     how.innerHTML = '<h3>Come si gioca</h3><ol><li><b>Rispondi</b> alle domande: niente fretta!</li><li>Ogni risposta giusta <b>costruisce o potenzia</b> una torre.</li><li>Le torri <b>sparano da sole</b> ai mostriciattoli.</li><li>Con 12 risposte giuste si carica il <b>SUPER</b>: toccalo!</li></ol>';
     $('#setup-tables').hidden = m !== 1;
     if (m === 1) renderTables();
-    const team = $('#setup-team');
-    team.innerHTML = '';
-    C.TOWER_ORDER.forEach(t => {
-      const own = SAVE.owned.indexOf(t) >= 0;
-      const it = h('div', 'team-item' + (own ? '' : ' off'), Art.towerIcon(t, SAVE.equipped) + esc(C.TOWERS[t].name) + (own ? '' : '<br><small>nel garage</small>'));
-      team.appendChild(it);
-    });
+    SAVE.team = teamFor(SAVE);
+    renderTeam();
     showScreen('scr-setup');
+  }
+
+  // "La tua squadra": fino a TEAM_MAX torri possedute, tocca per togliere/aggiungere
+  const TEAM_LABEL = { fiamma: 'Lancia&shy;fiamme' };
+  function renderTeam() {
+    const box = $('#setup-team');
+    box.innerHTML = '';
+    const team = SAVE.team;
+    $('#team-count').textContent = team.length + '/' + C.TEAM_MAX;
+    C.TOWER_ORDER.forEach(t => {
+      const own = SAVE.owned.indexOf(t) >= 0, on = team.indexOf(t) >= 0;
+      const b = h('button', 'team-item' + (own ? '' : ' off') + (on ? ' on' : ''),
+        Art.towerIcon(t, SAVE.equipped) + '<span>' + (TEAM_LABEL[t] || esc(C.TOWERS[t].name)) + '</span>' + (own ? '' : '<small>nel garage</small>'));
+      b.dataset.type = t;
+      b.setAttribute('aria-pressed', on);
+      b.addEventListener('click', () => {
+        if (!own) { toast('La trovi nel Garage!'); return; }
+        if (on) {
+          if (team.length === 1) { toast('Almeno una torre!'); return; }
+          team.splice(team.indexOf(t), 1);
+        } else {
+          if (team.length >= C.TEAM_MAX) { toast('Al massimo ' + C.TEAM_MAX + ' torri: togline una!'); return; }
+          team.push(t);
+        }
+        SAVE.team = cleanTeam(team, SAVE.owned);
+        Snd.click(); persist(); renderTeam();
+      });
+      box.appendChild(b);
+    });
   }
   function renderTables() {
     const g = $('#tables-grid');
@@ -169,12 +195,17 @@ const UI = (function () {
   function buy(it) {
     if (SAVE.bolts < it.price || owns(it)) return;
     SAVE.bolts -= it.price;
-    if (it.kind === 'tower') SAVE.owned = C.TOWER_ORDER.filter(t => t === it.id || SAVE.owned.indexOf(t) >= 0);
+    if (it.kind === 'tower') {
+      SAVE.owned = C.TOWER_ORDER.filter(t => t === it.id || SAVE.owned.indexOf(t) >= 0);
+      // la torre nuova entra subito in squadra se c'è posto
+      const team = teamFor(SAVE);
+      if (team.length < C.TEAM_MAX) SAVE.team = cleanTeam(team.concat(it.id), SAVE.owned);
+    }
     else if (it.kind === 'perk') SAVE.perks.push(it.id);
     else { SAVE.skins.push(it.id); SAVE.equipped.push(it.id); }
     persist();
     Snd.init(); Snd.upgrade();
-    toast(it.kind === 'tower' ? it.name + ' è nella tua squadra!' : 'Comprato: ' + it.name + '!');
+    toast(it.kind === 'tower' ? (SAVE.team.indexOf(it.id) >= 0 ? it.name + ' è nella tua squadra!' : it.name + ' è tua! Mettila in squadra prima di giocare.') : 'Comprato: ' + it.name + '!');
     garage();
   }
 
@@ -259,7 +290,7 @@ const UI = (function () {
     $('#scr-setup .js-back').addEventListener('click', () => { Snd.click(); mondi(); });
     $('.js-all').addEventListener('click', () => { SAVE.settings.tables = ALL_TABLES.slice(); persist(); renderTables(); });
     $('.js-hard').addEventListener('click', () => { SAVE.settings.tables = [6, 7, 8, 9]; persist(); renderTables(); });
-    $('.js-go').addEventListener('click', () => { Snd.init(); Snd.click(); SAVE.run = null; persist(); Game.start(setupMondo, false, home); });
+    $('.js-go').addEventListener('click', () => { Snd.init(); Snd.click(); SAVE.team = teamFor(SAVE); SAVE.run = null; persist(); Game.start(setupMondo, false, home); });
     $('.js-next').addEventListener('click', () => { $('#ov-win').hidden = true; mondi(); });
   }
 

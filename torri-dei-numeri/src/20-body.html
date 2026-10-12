@@ -38,7 +38,8 @@
         <div class="tables-quick"><button class="chip js-all">Tutte</button><button class="chip js-hard">Le difficili (6·7·8·9)</button></div>
       </div>
       <div class="setup-team">
-        <h3>La tua squadra</h3>
+        <h3>La tua squadra <span class="team-count" id="team-count"></span></h3>
+        <p class="team-help">Tocca le torri da portare in battaglia (fino a 4).</p>
         <div class="team" id="setup-team"></div>
       </div>
       <button class="btn big orange js-go">Via!</button>
@@ -65,7 +66,7 @@
           <div class="radio" id="radio" aria-live="polite"><span class="ico-radio"></span><span id="radio-text">Radio torre: pronti!</span></div>
         </div>
         <div class="toolrow">
-          <div class="next-tower"><span class="lbl">Prossima<br>torre</span><div id="type-chips" class="type-chips"></div></div>
+          <div class="next-tower"><span class="lbl">Prossima<br>torre</span><div id="type-chips" class="type-chips" role="group" aria-label="Prossima torre"></div></div>
           <div class="charge" id="charge"></div>
           <button class="super-btn" id="super-btn" disabled aria-label="Super fulmine"><span class="super-fill" id="super-fill"></span><span class="super-ico"></span><span class="super-txt">SUPER</span></button>
         </div>

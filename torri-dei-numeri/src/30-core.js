@@ -36,7 +36,7 @@ function toast(msg) {
 
 /* ---------------- salvataggio ---------------- */
 const SAVE_KEY = 'torri-dei-numeri-v1';
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 const ALL_TABLES = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 const DEFAULT_SAVE = {
   v: SAVE_VERSION,
@@ -46,6 +46,7 @@ const DEFAULT_SAVE = {
   skins: [],                   // stili comprati
   equipped: [],                // stili attivi
   perks: [],                   // bonus di partenza comprati
+  team: [],                    // ultima squadra scelta (max Rules.C.TEAM_MAX torri); vuota = tutte quelle possedute
   unlocked: 1,                 // mondo più alto sbloccato
   medals: {},                  // { "1": 3 } miglior medaglia per mondo (1 bronzo, 2 argento, 3 oro)
   stats: {},                   // { topic: { ok, ko } } per papà
@@ -87,9 +88,23 @@ function migrate(raw) {
     if (typeof raw.settings.sound === 'boolean') s.settings.sound = raw.settings.sound;
     if (typeof raw.settings.fast === 'boolean') s.settings.fast = raw.settings.fast;
   }
+  if ((raw.v || 0) < 2) {
+    // v1.0 non aveva la squadra: resta vuota e il setup propone tutte le torri possedute (max 4)
+    s.team = [];
+  } else if (Array.isArray(raw.team)) s.team = cleanTeam(raw.team, s.owned);
   if (raw.run && typeof raw.run === 'object' && raw.run.snap && Array.isArray(raw.run.snap.towers) && +raw.run.mondo >= 1 && +raw.run.mondo <= s.unlocked) s.run = raw.run;
   s.v = SAVE_VERSION;
   return s;
+}
+
+// squadra valida: solo torri possedute, nell'ordine standard, senza doppioni, max TEAM_MAX
+function cleanTeam(list, owned) {
+  return Rules.C.TOWER_ORDER.filter(t => owned.indexOf(t) >= 0 && list.indexOf(t) >= 0).slice(0, Rules.C.TEAM_MAX);
+}
+// la squadra da usare: l'ultima scelta, altrimenti tutte le torri possedute (max TEAM_MAX)
+function teamFor(save) {
+  const t = cleanTeam(save.team || [], save.owned);
+  return t.length ? t : save.owned.slice(0, Rules.C.TEAM_MAX);
 }
 
 function loadSave() {
@@ -152,7 +167,7 @@ const Snd = (function () {
       src.start(t0); src.stop(t0 + dur + 0.02);
     } catch (e) { /* ok */ }
   }
-  let lastPop = 0, lastShot = 0;
+  let lastPop = 0, lastShot = 0, lastFlame = 0;
   return {
     init,
     resume() { try { if (ctx && ctx.state === 'suspended') ctx.resume(); } catch (e) { /* ok */ } },
@@ -164,10 +179,12 @@ const Snd = (function () {
     shot(kind) {
       if (!ctx) return; const now = ctx.currentTime; if (now - lastShot < 0.05) return; lastShot = now;
       if (kind === 'lob') tone(180, 0.12, 'triangle', 0.06, 90);
+      else if (kind === 'chain') { noise(0.12, 0.12, 4000, 0.6); tone(1800, 0.1, 'sawtooth', 0.04, 400); }
       else if (kind === 'magic') tone(1200, 0.08, 'sine', 0.04, 1800);
       else noise(0.05, 0.08, 400, 0.8);
     },
     splash() { noise(0.2, 0.18, 300, 0.7); },
+    flame() { if (!ctx) return; const now = ctx.currentTime; if (now - lastFlame < 0.3) return; lastFlame = now; noise(0.3, 0.07, 700, 0.5); },
     build() { tone(110, 0.15, 'square', 0.18, 70); noise(0.15, 0.25, 250, 0.8); tone(440, 0.1, 'triangle', 0.12, null, 0.12); tone(660, 0.14, 'triangle', 0.12, null, 0.2); },
     upgrade() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'triangle', 0.13, null, i * 0.07)); },
     right() { tone(880, 0.09, 'sine', 0.13); tone(1320, 0.12, 'sine', 0.11, null, 0.07); },

@@ -10,20 +10,24 @@ const Rules = (function () {
   const C = {
     VIEW_W: 400, VIEW_H: 300,          // coordinate logiche della mappa
     PATH_W: 40, SPOT_R: 24,
-    HEARTS: 10, BOSS_LEAK: 3, RETRY_MIN_HEARTS: 5,
+    HEARTS: 10, BOSS_LEAK: 3, ZEP_LEAK: 2, RETRY_MIN_HEARTS: 5,
     WAVES: 10, BOSS_WAVES: [5, 10],
     ENEMY_SPEED: 30,                   // unità al secondo, costante
     BOSS_SPEED_MUL: 0.6,
-    MAX_LIVE: 40,                      // nemici vivi contemporaneamente (pool)
+    MAX_LIVE: 40,                      // nemici in coda che entrano insieme (i figli degli Zeppelin non contano)
+    // Zeppelin: lento, tanta vita, quando scoppia libera palloncini normali
+    ZEP_SPEED_MUL: 0.75, ZEP_HP_MUL: 2, ZEP_REPLACE: 5, ZEP_KID_HP: 0.35, ZEP_KIDS_MIN: 4, ZEP_KIDS_MAX: 6, ZEP_KID_GAP: 7,
+    TEAM_MAX: 4,                       // torri nella squadra scelta prima di un mondo
+    CHAIN_MAX: 5,                      // Tesla: nemici colpiti da un fulmine
     BUILD_ANSWERS: [3, 2, 2, 2, 2, 2, 2, 2, 2, 2], // risposte giuste in preparazione
     SPOTS_OPEN: [4, 5, 6, 7, 8, 8, 8, 8, 8, 8],    // piazzole aperte per ondata
     COST: [1, 2, 4],                   // energia: costruire, livello 2, livello 3
     SUPER_MAX: 12,                     // risposte giuste per caricare il Super Fulmine
     SUPER_FRAC: 0.4, SUPER_BOSS_FRAC: 0.12, // il Super toglie il 40% della vita a tutti
     RETRY_BONUS: 2,                    // ogni Riprova della stessa ondata: +2 risposte di preparazione
-    BOMB_EVERY: 5, BOMB_BOSS_FRAC: 0.2,  // bombardamento ogni 5 risposte "in più"
+    BOMB_EVERY: 5, BOMB_BOSS_FRAC: 0.2, BOMB_ZEP_FRAC: 0.5, // bombardamento ogni 5 risposte "in più"
     BOLTS: { wave: 3, boss: 10, surplus: 1, winFirst: 25, winReplay: 10, gold: 10 },
-    TOWER_ORDER: ['cannone', 'catapulta', 'mago'],
+    TOWER_ORDER: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla'],
     TOWERS: {
       cannone: {
         name: 'Cannone', kind: 'bullet', levels: [
@@ -42,6 +46,20 @@ const Rules = (function () {
           { dmg: 1, rate: 0.7, range: 999, speed: 220, size: 4 },
           { dmg: 1, rate: 1.1, range: 999, speed: 240, size: 5 },
           { dmg: 2, rate: 1.2, range: 999, speed: 260, size: 6.5 }]
+      },
+      // Lanciafiamme: corto raggio, brucia tutti i nemici nel cono (cone = mezza apertura in radianti)
+      fiamma: {
+        name: 'Lanciafiamme', kind: 'flame', levels: [
+          { dmg: 0.4, rate: 5, range: 62, cone: 0.52 },
+          { dmg: 0.6, rate: 5, range: 67, cone: 0.52 },
+          { dmg: 0.8, rate: 5, range: 72, cone: 0.52 }]
+      },
+      // Tesla: fulmine istantaneo che salta fino a CHAIN_MAX nemici, ognuno entro `chain` dal precedente
+      tesla: {
+        name: 'Tesla', kind: 'chain', levels: [
+          { dmg: 1, rate: 0.7, range: 100, chain: 58 },
+          { dmg: 2, rate: 0.75, range: 108, chain: 62 },
+          { dmg: 3, rate: 0.8, range: 116, chain: 66 }]
       }
     },
     // colore per HP attuale: verde, blu, rosso, viola, oro
@@ -159,7 +177,10 @@ const Rules = (function () {
       list.push({ at: pups * gap + 1.5, hp: Math.round(C.BOSS_HP[w] * (1 + (M.boss - 1) * ramp)), boss: true });
       return { enemies: list, boss: true };
     }
-    const n = Math.round((C.WAVE_COUNT0 + C.WAVE_COUNT_STEP * (w - 1)) * M.count);
+    const n0 = Math.round((C.WAVE_COUNT0 + C.WAVE_COUNT_STEP * (w - 1)) * M.count);
+    // ogni Zeppelin prende il posto di qualche palloncino normale (che poi esce da lui)
+    const z = zepCount(mondo, w);
+    const n = Math.max(Math.ceil(n0 / 2), n0 - z * C.ZEP_REPLACE);
     const avg = C.WAVE_HP0 * mult * Math.pow(C.WAVE_HP_GROW, w - 1);
     // mescola nemici "leggeri" e "pesanti" per avere più colori in ogni ondata
     const heavyFrac = Math.min(0.5, 0.1 + 0.05 * w);
@@ -169,7 +190,21 @@ const Rules = (function () {
       const heavy = ((i * 7 + 3) % 10) < heavyFrac * 10;
       list.push({ at: i * gap, hp: heavy ? hi : lo, boss: false });
     }
+    // Zeppelin in mezzo all'ondata (mai nelle ondate 1–3 né in quelle dei boss)
+    if (z) {
+      const kids = Math.min(C.ZEP_KIDS_MAX, C.ZEP_KIDS_MIN + Math.floor((mondo - 1) / 2) + (w >= 8 ? 1 : 0));
+      const zhp = Math.max(10, Math.round(avg * C.ZEP_HP_MUL));
+      for (let k = 0; k < z; k++) list.push({ at: (n0 * gap) * (k + 1) / (z + 1) + 0.3, hp: zhp, boss: false, zep: true, kids, kidHp: Math.max(1, Math.round(lo * C.ZEP_KID_HP)) });
+      list.sort((a, b) => a.at - b.at);
+    }
     return { enemies: list, boss: false };
+  }
+
+  // quanti Zeppelin in un'ondata: uno o due nel Mondo 1 (ondate 8–9), di più dal Mondo 2
+  function zepCount(mondo, w) {
+    if (w < 4 || isBossWave(w)) return 0;
+    if (mondo === 1) return w === 8 ? 1 : w === 9 ? 2 : 0;
+    return Math.min(3, Math.floor((w - 2) / 3) + (mondo >= 4 ? 1 : 0));
   }
 
   function tierOf(hp) {
@@ -182,16 +217,18 @@ const Rules = (function () {
 
   function newRun(mondo, opts) {
     opts = opts || {};
-    const owned = (opts.owned && opts.owned.length ? opts.owned : ['cannone']).filter(t => C.TOWERS[t]);
+    // opts.owned = la squadra scelta (max TEAM_MAX tipi); vuota → solo Cannone
+    let owned = (opts.owned || []).filter(t => C.TOWERS[t]);
+    if (!owned.length) owned = ['cannone'];
     const hearts = C.HEARTS + (opts.bonusHearts || 0);
     const s = {
       mondo, wave: 0, phase: 'idle', hearts, maxHearts: hearts,
-      owned: C.TOWER_ORDER.filter(t => owned.indexOf(t) >= 0),
+      owned: C.TOWER_ORDER.filter(t => owned.indexOf(t) >= 0).slice(0, C.TEAM_MAX),
       nextType: 'cannone', towers: [], energy: 0, superMeter: opts.superStart || 0,
       surplus: 0, enemies: [], projectiles: [], queue: [], waveT: 0, t: 0,
-      buildLeft: 0, spotsOpen: 0, nextId: 1, boltsRun: 0, snap: null, retries: 0
+      buildLeft: 0, spotsOpen: 0, nextId: 1, boltsRun: 0, snap: null, retries: 0, born: []
     };
-    if (s.owned.indexOf('cannone') < 0) s.owned.unshift('cannone');
+    s.nextType = s.owned[0];
     if (opts.freeTower) {
       const m = getMap(mondo);
       s.towers.push(mkTower(m.order[0], 'cannone'));
@@ -209,7 +246,7 @@ const Rules = (function () {
   function beginWave(s, ev) {
     s.wave += 1;
     s.phase = 'build';
-    s.enemies = []; s.projectiles = []; s.waveT = 0;
+    s.enemies = []; s.projectiles = []; s.born = []; s.waveT = 0;
     const before = s.spotsOpen;
     s.spotsOpen = C.SPOTS_OPEN[s.wave - 1];
     s.buildLeft = C.BUILD_ANSWERS[s.wave - 1] + C.RETRY_BONUS * (s.waveRetries || 0);
@@ -244,7 +281,8 @@ const Rules = (function () {
     s.nextType = snap.nextType; s.retries = snap.retries || 0; s.waveRetries = snap.waveRetries || 0;
     if (snap.owned) s.owned = snap.owned.slice();
     s.spotsOpen = snap.wave > 0 ? C.SPOTS_OPEN[snap.wave - 1] : 0;
-    s.enemies = []; s.projectiles = []; s.phase = 'idle';
+    if (s.owned.indexOf(s.nextType) < 0) s.nextType = s.owned[0];
+    s.enemies = []; s.projectiles = []; s.born = []; s.phase = 'idle';
   }
 
   // ripresa di una partita salvata (snap preso a inizio ondata)
@@ -333,6 +371,7 @@ const Rules = (function () {
       if (!e.alive) continue;
       let dmg;
       if (e.boss) dmg = Math.ceil(e.maxHp * (kind === 'bomb' ? C.BOMB_BOSS_FRAC : C.SUPER_BOSS_FRAC));
+      else if (e.zep && kind === 'bomb') dmg = Math.ceil(e.maxHp * C.BOMB_ZEP_FRAC);
       else dmg = kind === 'bomb' ? e.hp : Math.max(1, Math.ceil(e.maxHp * C.SUPER_FRAC));
       ev && ev.push({ type: 'zap', x: e.x, y: e.y, id: e.id });
       damage(s, e, dmg, ev);
@@ -341,7 +380,20 @@ const Rules = (function () {
   }
 
   /* ---------- simulazione ---------- */
-  function damage(s, e, dmg, ev) {
+  // un nemico nuovo sul percorso alla distanza d (q = voce della coda)
+  function mkEnemy(s, q, d, mp) {
+    const p = posAt(mp.path, d);
+    const mul = q.boss ? C.BOSS_SPEED_MUL : q.zep ? C.ZEP_SPEED_MUL : 1;
+    const e = { id: s.nextId++, hp: q.hp, maxHp: q.hp, d, x: p.x, y: p.y, ang: p.ang, speed: C.ENEMY_SPEED * mul, boss: !!q.boss, pending: 0, alive: true };
+    if (q.zep) { e.zep = true; e.kids = q.kids; e.kidHp = q.kidHp; }
+    return e;
+  }
+
+  // raggio "di contatto": boss e Zeppelin sono più grossi
+  function bulk(e) { return e.boss ? 18 : e.zep ? 10 : 0; }
+
+  // opts.burn: danno del Lanciafiamme (niente lampo bianco)
+  function damage(s, e, dmg, ev, opts) {
     if (!e.alive) return;
     const before = tierOf(e.hp);
     e.hp -= dmg;
@@ -349,16 +401,79 @@ const Rules = (function () {
     if (e.hp <= 0) {
       e.alive = false;
       if (e.boss) { s.boltsRun += C.BOLTS.boss; }
-      ev && ev.push({ type: 'pop', x: p.x, y: p.y, tier: before, boss: e.boss, id: e.id, bolts: e.boss ? C.BOLTS.boss : 0 });
-    } else if (!e.boss && tierOf(e.hp) !== before) {
+      ev && ev.push({ type: 'pop', x: p.x, y: p.y, tier: before, boss: e.boss, zep: !!e.zep, id: e.id, bolts: e.boss ? C.BOLTS.boss : 0 });
+      if (e.zep) releaseKids(s, e, ev);
+    } else if (!e.boss && !e.zep && tierOf(e.hp) !== before) {
       ev && ev.push({ type: 'layer', x: p.x, y: p.y, tier: before, id: e.id });
     } else {
-      ev && ev.push({ type: 'hurt', id: e.id, boss: e.boss });
+      ev && ev.push({ type: 'hurt', id: e.id, boss: e.boss, burn: !!(opts && opts.burn) });
+    }
+  }
+
+  // lo Zeppelin scoppiato libera i suoi palloncini, un po' indietro lungo il percorso.
+  // Vanno in s.born (entrano in s.enemies in cleanup) così nessun ciclo in corso li colpisce
+  // nello stesso istante; non contano per MAX_LIVE, quindi non spariscono mai.
+  function releaseKids(s, z, ev) {
+    const mp = getMap(s.mondo);
+    for (let k = 0; k < z.kids; k++) {
+      const d = Math.max(0, z.d - k * C.ZEP_KID_GAP);
+      const e = mkEnemy(s, { hp: z.kidHp }, d, mp);
+      e.kid = true;
+      s.born.push(e);
+      ev && ev.push({ type: 'spawn', id: e.id, boss: false, hp: e.hp, kid: true, fromX: z.x, fromY: z.y });
     }
   }
 
   function cleanup(s) {
     if (s.enemies.some(e => !e.alive)) s.enemies = s.enemies.filter(e => e.alive);
+    if (s.born.length) { for (const e of s.born) s.enemies.push(e); s.born = []; }
+  }
+
+  function onScreen(p) { return p.x >= -10 && p.x <= C.VIEW_W + 10 && p.y >= -10 && p.y <= C.VIEW_H + 10; }
+  function dist2(a, b) { return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y); }
+
+  // Tesla: colpo istantaneo al primo nemico, poi salta al più vicino non ancora colpito
+  function zapChain(s, t, first, L, mp, ev) {
+    const hit = [first];
+    let cur = first;
+    while (hit.length < C.CHAIN_MAX) {
+      let best = null, bd = Infinity;
+      for (const o of s.enemies) {
+        if (!o.alive || o.hp - o.pending <= 0 || hit.indexOf(o) >= 0 || !onScreen(o)) continue;
+        const r = L.chain + bulk(o) + bulk(cur);
+        const dd = dist2(o, cur);
+        if (dd <= r * r && dd < bd) { bd = dd; best = o; }
+      }
+      if (!best) break;
+      hit.push(best); cur = best;
+    }
+    ev && ev.push({ type: 'chain', spot: t.spot, level: t.level, pts: hit.map(e => [Math.round(e.x * 10) / 10, Math.round(e.y * 10) / 10]), ids: hit.map(e => e.id) });
+    for (const e of hit) damage(s, e, L.dmg, ev);
+    return hit;
+  }
+
+  // Lanciafiamme: un "colpo" di fuoco brucia tutti i nemici nel cono davanti all'ugello
+  function flameTick(s, t, L, mp, ev) {
+    const sp = mp.spots[t.spot];
+    const hit = [];
+    for (const e of s.enemies) {
+      if (!e.alive || !onScreen(e) || !inCone(sp, t.ang, L, e)) continue;
+      hit.push(e);
+    }
+    ev && ev.push({ type: 'flame', spot: t.spot, level: t.level, ang: t.ang, range: L.range, n: hit.length });
+    for (const e of hit) damage(s, e, L.dmg, ev, { burn: true });
+    return hit;
+  }
+
+  function inCone(sp, ang, L, e) {
+    const r = e.boss ? 20 : e.zep ? 12 : 6;
+    const dx = e.x - sp.x, dy = e.y - sp.y, dist = Math.hypot(dx, dy);
+    if (dist > L.range + r) return false;
+    if (dist < r) return true;
+    let da = Math.atan2(dy, dx) - ang;
+    while (da > Math.PI) da -= 2 * Math.PI;
+    while (da < -Math.PI) da += 2 * Math.PI;
+    return Math.abs(da) <= L.cone + Math.asin(Math.min(1, r / dist));
   }
 
   function findTarget(s, t, L, mp) {
@@ -367,8 +482,8 @@ const Rules = (function () {
     for (const e of s.enemies) {
       if (!e.alive || e.hp - e.pending <= 0) continue;
       const p = e;
-      if (p.x < -10 || p.x > C.VIEW_W + 10 || p.y < -10 || p.y > C.VIEW_H + 10) continue;
-      const r = L.range + (e.boss ? 18 : 0);
+      if (!onScreen(p)) continue;
+      const r = L.range + bulk(e);
       if ((p.x - sp.x) * (p.x - sp.x) + (p.y - sp.y) * (p.y - sp.y) > r * r) continue;
       if (!best || e.d > best.d) best = e;
     }
@@ -401,10 +516,9 @@ const Rules = (function () {
     for (const e of s.enemies) if (e.alive) live++;
     while (s.queue.length && s.queue[0].at <= s.waveT && live < C.MAX_LIVE) {
       const q = s.queue.shift();
-      const p0 = posAt(mp.path, 0);
-      const e = { id: s.nextId++, hp: q.hp, maxHp: q.hp, d: 0, x: p0.x, y: p0.y, ang: p0.ang, speed: C.ENEMY_SPEED * (q.boss ? C.BOSS_SPEED_MUL : 1), boss: q.boss, pending: 0, alive: true };
+      const e = mkEnemy(s, q, 0, mp);
       s.enemies.push(e); live++;
-      ev && ev.push({ type: 'spawn', id: e.id, boss: e.boss, hp: e.hp });
+      ev && ev.push({ type: 'spawn', id: e.id, boss: e.boss, zep: !!e.zep, hp: e.hp });
     }
     // movimento
     for (const e of s.enemies) {
@@ -414,20 +528,25 @@ const Rules = (function () {
       e.x = p.x; e.y = p.y; e.ang = p.ang;
       if (e.d >= mp.path.total) {
         e.alive = false;
-        const cost = e.boss ? C.BOSS_LEAK : 1;
+        const cost = e.boss ? C.BOSS_LEAK : e.zep ? C.ZEP_LEAK : 1;
         s.hearts = Math.max(0, s.hearts - cost);
-        ev && ev.push({ type: 'leak', id: e.id, boss: e.boss, cost });
+        ev && ev.push({ type: 'leak', id: e.id, boss: e.boss, zep: !!e.zep, cost });
       }
     }
     // torri
     for (const t of s.towers) {
-      const L = C.TOWERS[t.type].levels[t.level - 1];
+      const def = C.TOWERS[t.type], L = def.levels[t.level - 1];
       t.cd -= dt;
       const e = findTarget(s, t, L, mp);
       if (!e) { if (t.cd < 0) t.cd = 0; continue; }
       const sp = mp.spots[t.spot];
       t.ang = Math.atan2(e.y - sp.y, e.x - sp.x);
-      if (t.cd <= 0) { fire(s, t, e, mp, ev); t.cd += 1 / L.rate; }
+      if (t.cd <= 0) {
+        if (def.kind === 'chain') zapChain(s, t, e, L, mp, ev);
+        else if (def.kind === 'flame') flameTick(s, t, L, mp, ev);
+        else fire(s, t, e, mp, ev);
+        t.cd += 1 / L.rate;
+      }
     }
     // proiettili
     const keep = [];
@@ -444,7 +563,7 @@ const Rules = (function () {
           for (const o of s.enemies) {
             if (!o.alive) continue;
             const q = o;
-            const rr = p.splash + (o.boss ? 16 : 0);
+            const rr = p.splash + (o.boss ? 16 : o.zep ? 10 : 0);
             if ((q.x - p.tx) * (q.x - p.tx) + (q.y - p.ty) * (q.y - p.ty) <= rr * rr) damage(s, o, p.dmg, ev);
           }
           continue;
@@ -456,7 +575,7 @@ const Rules = (function () {
       else if (!p.lost) { p.lost = true; }
       const dx = p.tx - p.x, dy = p.ty - p.y, dist = Math.hypot(dx, dy), stepLen = p.speed * dt;
       p.life -= dt;
-      if (dist <= stepLen + (e && e.boss ? 14 : 4)) {
+      if (dist <= stepLen + (e && e.boss ? 14 : e && e.zep ? 10 : 4)) {
         if (e && e.alive && !p.lost) { e.pending -= p.dmg; damage(s, e, p.dmg, ev); ev && ev.push({ type: 'hit', x: p.tx, y: p.ty, id: p.id, kind: p.kind }); }
         else ev && ev.push({ type: 'fizzle', id: p.id });
         continue;
@@ -474,7 +593,7 @@ const Rules = (function () {
       ev && ev.push({ type: 'over', wave: s.wave });
       return;
     }
-    if (!s.queue.length && !s.enemies.length) {
+    if (!s.queue.length && !s.enemies.length && !s.born.length) {
       const bolts = C.BOLTS.wave + Math.floor(s.wave / 2);
       s.boltsRun += bolts;
       s.projectiles = [];
@@ -503,7 +622,7 @@ const Rules = (function () {
   }
 
   return {
-    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, tierOf,
+    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, tierOf, zepCount, inCone,
     newRun, beginWave, startMarch, retryWave, resumeRun, persistentPart, answer, nextAction, towerAt,
     superReady, useSuper, step, advance, medalFor, clone, cycleType
   };

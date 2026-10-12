@@ -10,7 +10,8 @@ const MapView = (function () {
   const projNodes = new Map(), freeProj = { bullet: [], magic: [], lob: [] };
   const towerNodes = {};
   let spotNodes = [];
-  const parts = []; const freeShards = [];
+  const parts = []; const freeShards = []; const freeFlames = []; let flameCount = 0;
+  const kidFrom = new Map();          // id figlio di Zeppelin → punto da cui "cade fuori"
   const tweens = [];
   let castleNode = null, bossBar = null;
   let skins = [];
@@ -39,7 +40,8 @@ const MapView = (function () {
     enemyNodes.clear(); freeEnemies.length = 0;
     projNodes.clear(); freeProj.bullet.length = 0; freeProj.magic.length = 0; freeProj.lob.length = 0;
     for (const k in towerNodes) delete towerNodes[k];
-    parts.length = 0; freeShards.length = 0; tweens.length = 0;
+    parts.length = 0; freeShards.length = 0; freeFlames.length = 0; flameCount = 0; tweens.length = 0;
+    kidFrom.clear();
     bossBar = null;
     const R = seeded(1234 + m * 99);
     // terreno
@@ -131,7 +133,28 @@ const MapView = (function () {
   }
 
   /* ---------- torri ---------- */
-  function syncTowers(s) {
+  // Lanciafiamme: bagliore caldo all'ugello (e cono fermo con movimento ridotto) mentre brucia
+  function syncFlame(node, t, time) {
+    const on = node._flameUntil > time;
+    if (!node._fl) {
+      node._fl = svgEl('g', { class: 'flame-fx' }, node);
+      const L = C.TOWERS.fiamma.levels[t.level - 1];
+      // cono di calore: fermo e più marcato con movimento ridotto, leggero sotto le fiammelle altrimenti
+      const a = L.cone, r = L.range, n = Art.FLAME_NOZZLE(t.level) + 4;
+      svgEl('path', { class: 'cone', d: `M${n} 0 L${(r * Math.cos(-a)).toFixed(1)} ${(r * Math.sin(-a)).toFixed(1)} A${r} ${r} 0 0 1 ${(r * Math.cos(a)).toFixed(1)} ${(r * Math.sin(a)).toFixed(1)}Z`,
+        fill: REDUCED ? 'rgba(255,140,30,.34)' : 'rgba(255,120,30,.16)', stroke: REDUCED ? 'rgba(255,210,63,.7)' : 'none', 'stroke-width': 1.5 }, node._fl);
+      if (!REDUCED) {
+        svgEl('circle', { cx: n, cy: 0, r: 9, fill: 'rgba(255,170,40,.45)' }, node._fl);
+        svgEl('circle', { cx: n, cy: 0, r: 4.5, fill: 'rgba(255,240,150,.85)' }, node._fl);
+      }
+      node._flLevel = t.level;
+    }
+    if (node._flLevel !== t.level) { node._fl.remove(); node._fl = null; syncFlame(node, t, time); return; }
+    if (node._flOn !== on) { node._fl.style.display = on ? '' : 'none'; node._flOn = on; }
+    if (on) node._fl.setAttribute('transform', `rotate(${(t.ang * 180 / Math.PI).toFixed(0)})`);
+  }
+
+  function syncTowers(s, time) {
     for (const t of s.towers) {
       let node = towerNodes[t.spot];
       const key = t.type + t.level + skins.join();
@@ -149,21 +172,31 @@ const MapView = (function () {
       }
       const deg = Math.round(t.ang * 180 / Math.PI);
       if (node._ang !== deg) { node._tur.setAttribute('transform', `rotate(${deg})`); node._ang = deg; }
+      if (t.type === 'fiamma') syncFlame(node, t, time);
     }
     for (const k in towerNodes) if (!s.towers.some(t => String(t.spot) === k)) { towerNodes[k].remove(); delete towerNodes[k]; }
   }
 
   /* ---------- nemici ---------- */
-  function getEnemyNode(boss) {
-    let g = boss ? null : freeEnemies.pop();
+  function getEnemyNode(boss, zep) {
+    let g = boss || zep ? null : freeEnemies.pop();
     if (!g) {
       g = svgEl('g', {}, L.enemies);
       g._wob = null;
     }
-    g.innerHTML = Art.enemyInner(boss, skins);
-    g._wob = g.querySelector('.e-wob');
-    g._pup = g.querySelector('.e-pup');
-    g._tier = -1; g._boss = boss; g._hit = 0;
+    if (zep) {
+      g.innerHTML = Art.zepInner(skins);
+      g._rot = g.querySelector('.z-rot');
+      g._bar = svgEl('g', { transform: 'translate(0 -20)' }, g);
+      svgEl('rect', { x: -15, y: 0, width: 30, height: 5, rx: 2.5, fill: 'rgba(0,0,0,.55)' }, g._bar);
+      g._barF = svgEl('rect', { x: -14, y: 1, width: 28, height: 3, rx: 1.5, fill: '#7dff9a' }, g._bar);
+      g._wob = null; g._pup = null;
+    } else {
+      g.innerHTML = Art.enemyInner(boss, skins);
+      g._wob = g.querySelector('.e-wob');
+      g._pup = g.querySelector('.e-pup');
+    }
+    g._tier = -1; g._boss = boss; g._zep = zep; g._hit = 0; g._burn = 0; g._cls = ''; g._from = null;
     g.style.display = '';
     return g;
   }
@@ -171,6 +204,7 @@ const MapView = (function () {
     const g = enemyNodes.get(id);
     if (!g) return;
     enemyNodes.delete(id);
+    if (g._zep) { g.remove(); return; }
     if (g._boss) { g.remove(); if (bossBar) { bossBar.remove(); bossBar = null; } return; }
     g.style.display = 'none';
     freeEnemies.push(g);
@@ -182,13 +216,38 @@ const MapView = (function () {
       if (!e.alive) continue;
       alive.add(e.id);
       let g = enemyNodes.get(e.id);
-      if (!g) { g = getEnemyNode(e.boss); enemyNodes.set(e.id, g); }
+      if (!g) {
+        g = getEnemyNode(e.boss, !!e.zep); enemyNodes.set(e.id, g);
+        const f = kidFrom.get(e.id);
+        if (f) { kidFrom.delete(e.id); if (!REDUCED) { g._from = f; g._born = time; } }
+      }
       const k = e.boss ? 2.6 : 1;
-      g.setAttribute('transform', `translate(${e.x.toFixed(1)} ${e.y.toFixed(1)}) scale(${k})`);
+      let x = e.x, y = e.y, extra = '';
+      if (g._from) {
+        // figlio di Zeppelin: rotola fuori dal pallone verso il suo posto sul percorso
+        const u = Math.min(1, (time - g._born) / 0.4);
+        if (u >= 1) g._from = null;
+        else {
+          const v = 1 - (1 - u) * (1 - u);
+          x = g._from.x + (e.x - g._from.x) * v; y = g._from.y + (e.y - g._from.y) * v - Math.sin(u * Math.PI) * 12;
+          extra = ` rotate(${(-360 * (1 - u)).toFixed(0)})`;
+        }
+      }
+      g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k})${extra}`);
       const tier = e.boss ? 9 : Rules.tierOf(e.hp);
       const hit = g._hit > time;
-      const cls = (e.boss ? 'boss' : 'tier-' + tier) + (hit ? ' hit' : '');
+      const cls = (e.boss ? 'boss' : e.zep ? 'zep' : 'tier-' + tier) + (hit ? ' hit' : '') + (g._burn > time ? ' burn' : '');
       if (g._cls !== cls) { g.setAttribute('class', cls); g._cls = cls; }
+      if (e.zep) {
+        // segue la direzione del percorso; verso sinistra si specchia per non finire a testa in giù
+        const deg = Math.round(e.ang * 180 / Math.PI);
+        const flip = Math.cos(e.ang) < -0.01 ? -1 : 1;
+        const bob = REDUCED ? 0 : Math.sin(time * 3 + e.id) * 1.2;
+        const key = deg + '|' + flip + '|' + bob.toFixed(1);
+        if (g._rk !== key) { g._rot.setAttribute('transform', `translate(0 ${bob.toFixed(1)}) rotate(${deg}) scale(1 ${flip})`); g._rk = key; }
+        g._barF.setAttribute('width', Math.max(0, 28 * e.hp / e.maxHp).toFixed(1));
+        continue;
+      }
       if (!REDUCED) {
         const w = Math.sin(time * 9 + e.id * 1.7) * 0.07;
         g._wob.setAttribute('transform', `scale(${(1 + w).toFixed(3)} ${(1 - w).toFixed(3)})`);
@@ -270,6 +329,18 @@ const MapView = (function () {
     const a = Math.random() * Math.PI * 2, v = speed * (0.6 + Math.random() * 0.6);
     parts.push({ n, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, life, max: life, rot: Math.random() * 360, vr: (Math.random() - 0.5) * 720, shard: true });
   }
+  // fiammella: cerchio che vola lungo il cono, cresce e passa dal giallo al rosso
+  const MAX_FLAMES = 120;
+  function flamePart(x, y, ang, spread, dist, life) {
+    if (flameCount >= MAX_FLAMES) return;
+    let n = freeFlames.pop();
+    if (!n) n = svgEl('circle', { r: 2 }, L.fx);
+    n.style.display = '';
+    const a = ang + (Math.random() * 2 - 1) * spread, v = dist / life * (0.75 + Math.random() * 0.35);
+    flameCount++;
+    parts.push({ n, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, flame: true, r0: 2.6 + Math.random() * 2 });
+  }
+
   function ring(x, y, r0, r1, color, dur, width) {
     const n = svgEl('circle', { cx: x, cy: y, r: r0, fill: 'none', stroke: color, 'stroke-width': width || 3 }, L.fx);
     tween(dur, u => { n.setAttribute('r', (r0 + (r1 - r0) * u).toFixed(1)); n.setAttribute('opacity', (1 - u).toFixed(2)); }, () => n.remove());
@@ -295,6 +366,29 @@ const MapView = (function () {
     const n2 = svgEl('path', { d, fill: 'none', stroke: '#ffd23f', 'stroke-width': 8, opacity: 0.4, 'stroke-linejoin': 'round' }, L.top);
     tween(0.4, u => { n.setAttribute('opacity', (1 - u).toFixed(2)); n2.setAttribute('opacity', (0.4 * (1 - u)).toFixed(2)); }, () => { n.remove(); n2.remove(); });
   }
+  // fulmine della Tesla: spezzata frastagliata dalla sfera attraverso tutti i nemici colpiti
+  function chainBolt(pts, level) {
+    let d = '';
+    for (let i = 0; i < pts.length; i++) {
+      const [x, y] = pts[i];
+      if (!i) { d = `M${x.toFixed(1)} ${y.toFixed(1)}`; continue; }
+      const [px, py] = pts[i - 1];
+      const dx = x - px, dy = y - py, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+      const k = Math.max(2, Math.round(len / 14));
+      for (let j = 1; j < k; j++) {
+        const u = j / k, o = (Math.random() * 2 - 1) * Math.min(7, len / 6);
+        d += ` L${(px + dx * u + nx * o).toFixed(1)} ${(py + dy * u + ny * o).toFixed(1)}`;
+      }
+      d += ` L${x.toFixed(1)} ${y.toFixed(1)}`;
+    }
+    const g = svgEl('g', { class: 'chain' }, L.top);
+    svgEl('path', { d, fill: 'none', stroke: '#1f8fff', 'stroke-width': 7 + level, opacity: 0.35, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
+    svgEl('path', { d, fill: 'none', stroke: '#6fd0ff', 'stroke-width': 3.5 + level * 0.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
+    svgEl('path', { d, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.6 + level * 0.3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, g);
+    for (let i = 1; i < pts.length; i++) svgEl('circle', { cx: pts[i][0], cy: pts[i][1], r: 5, fill: 'rgba(190,235,255,.7)' }, g);
+    tween(0.15, u => g.setAttribute('opacity', (1 - u * u).toFixed(2)), () => g.remove());
+  }
+
   function rangePulse(spot, type, level) {
     const sp = mp.spots[spot];
     const r = Math.min(C.TOWERS[type].levels[level - 1].range, 150);
@@ -317,7 +411,32 @@ const MapView = (function () {
   // effetti per gli eventi delle regole
   function fx(ev, s, time) {
     switch (ev.type) {
+      case 'spawn': if (ev.kid) kidFrom.set(ev.id, { x: ev.fromX, y: ev.fromY }); break;
+      case 'chain': {
+        const sp = mp.spots[ev.spot];
+        chainBolt([[sp.x, sp.y + Art.TESLA_ORB]].concat(ev.pts), ev.level);
+        if (!REDUCED) ghost(sp.x, sp.y + Art.TESLA_ORB, 7 + ev.level, '#bfe8ff', 0.2, false);
+        break;
+      }
+      case 'flame': {
+        const node = towerNodes[ev.spot];
+        if (node) node._flameUntil = time + 0.3;
+        if (REDUCED) break;
+        const sp = mp.spots[ev.spot], n = Art.FLAME_NOZZLE(ev.level) + 4;
+        const L = C.TOWERS.fiamma.levels[ev.level - 1];
+        const x = sp.x + Math.cos(ev.ang) * n, y = sp.y + Math.sin(ev.ang) * n;
+        for (let i = 0; i < 5; i++) flamePart(x, y, ev.ang, L.cone * 0.8, ev.range - n + 6, 0.34);
+        break;
+      }
       case 'pop': {
+        if (ev.zep) {
+          // grande scoppio: anello, coriandoli e "POP!"
+          ring(ev.x, ev.y, 8, 60, '#ffd23f', 0.5, 5);
+          ghost(ev.x, ev.y, 22, '#9fb6dd', 0.35, false);
+          floatText(ev.x, ev.y - 14, 'POP!', '#fff', 22);
+          if (!REDUCED) for (let i = 0; i < 26; i++) shard(ev.x, ev.y, ['#7f9cc9', '#ffd23f', '#ff5a5a', '#fff'][i % 4], 130, 0.9);
+          break;
+        }
         const col = ev.boss ? '#ff5fb0' : TIER_COL[ev.tier] || '#fff';
         if (REDUCED) { ghost(ev.x, ev.y, ev.boss ? 24 : 9, col, 0.3, false); break; }
         const n = ev.boss ? 40 : 8;
@@ -333,7 +452,7 @@ const MapView = (function () {
         for (let i = 0; i < 4; i++) shard(ev.x, ev.y, col, 60, 0.4);
         break;
       }
-      case 'hurt': { const g = enemyNodes.get(ev.id); if (g) g._hit = time + 0.07; break; }
+      case 'hurt': { const g = enemyNodes.get(ev.id); if (g) { if (ev.burn) g._burn = time + 0.25; else g._hit = time + 0.07; } break; }
       case 'fire': {
         if (REDUCED) break;
         const f = svgEl('circle', { cx: ev.x, cy: ev.y, r: 3 + ev.level, fill: ev.tower === 'mago' ? '#d9b8ff' : '#ffe98a' }, L.fx);
@@ -349,8 +468,8 @@ const MapView = (function () {
       case 'splash': ring(ev.x, ev.y, 4, ev.r, '#e0c49a', 0.35, 4); if (!REDUCED) for (let i = 0; i < 5; i++) shard(ev.x, ev.y, '#8a6a4a', 70, 0.4); break;
       case 'leak': {
         const g = enemyNodes.get(ev.id);
-        ghost(castleNode._x, castleNode._y - 6, ev.boss ? 24 : 10, ev.boss ? '#ff5fb0' : '#bbb', 0.8, true);
-        floatText(castleNode._x, castleNode._y - 30, ev.boss ? '−3 ♥' : '−1 ♥', '#ff8aa0', 14);
+        ghost(castleNode._x, castleNode._y - 6, ev.boss || ev.zep ? 24 : 10, ev.boss ? '#ff5fb0' : ev.zep ? '#9fb6dd' : '#bbb', 0.8, true);
+        floatText(castleNode._x, castleNode._y - 30, '−' + (ev.cost || 1) + ' ♥', '#ff8aa0', 14);
         shakeCastle();
         if (g) releaseEnemy(ev.id);
         break;
@@ -372,13 +491,23 @@ const MapView = (function () {
   function render(s, dt, time) {
     if (!svg) return;
     updateSpots(s);
-    syncTowers(s);
+    syncTowers(s, time);
     renderEnemies(s, time);
     renderProjectiles(s);
     // particelle
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i];
       p.life -= dt;
+      if (p.flame) {
+        if (p.life <= 0) { p.n.style.display = 'none'; freeFlames.push(p.n); flameCount--; parts.splice(i, 1); continue; }
+        p.x += p.vx * dt; p.y += p.vy * dt - 8 * dt;
+        const u = 1 - p.life / p.max;
+        p.n.setAttribute('cx', p.x.toFixed(1)); p.n.setAttribute('cy', p.y.toFixed(1));
+        p.n.setAttribute('r', (p.r0 * (1 + u * 2.4)).toFixed(1));
+        p.n.setAttribute('fill', u < 0.25 ? '#fff3a0' : u < 0.55 ? '#ffc23a' : '#ff6a1f');
+        p.n.setAttribute('opacity', (0.95 * (1 - u * u * u)).toFixed(2));
+        continue;
+      }
       if (p.life <= 0) { p.n.style.display = 'none'; freeShards.push(p.n); parts.splice(i, 1); continue; }
       p.vy += 160 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
       p.n.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.rot.toFixed(0)})`);
@@ -397,11 +526,12 @@ const MapView = (function () {
     for (const id of Array.from(enemyNodes.keys())) releaseEnemy(id);
     for (const [, g] of projNodes) { g.style.display = 'none'; if (g._sh) g._sh.style.display = 'none'; freeProj[g._kind].push(g); }
     projNodes.clear();
+    kidFrom.clear();
     lastMarker = '';
   }
 
   function setSkins(list) { skins = list || []; }
-  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length }; }
+  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length, flames: flameCount, chains: L.top ? L.top.querySelectorAll('.chain').length : 0 }; }
 
   // anteprima piccola della mappa (schermata mondi)
   function thumb(m) {

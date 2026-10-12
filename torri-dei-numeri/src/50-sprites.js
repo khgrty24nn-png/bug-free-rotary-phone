@@ -17,6 +17,8 @@ const Art = (function () {
   };
 
   /* ---------- torri ---------- */
+  const TESLA_ORB = -22;                       // altezza della sfera della Tesla (origine del fulmine)
+  const FLAME_NOZZLE = lvl => 14 + lvl * 2.5;  // lunghezza dell'ugello del Lanciafiamme
   const PIP = lvl => [0, 1, 2].map(i => `<circle cx="${-9 + i * 9}" cy="21" r="3.6" fill="${i < lvl ? '#ffd23f' : 'rgba(0,0,0,.35)'}" stroke="${i < lvl ? '#8a5a00' : 'none'}" stroke-width="1"/>`).join('');
 
   function tower(type, level, skins) {
@@ -36,6 +38,31 @@ const Art = (function () {
         [[-13, -13], [13, -13], [-13, 13], [13, 13]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.5" fill="#4a3424" stroke="#2a1d14" stroke-width="1.5"/>`).join('');
       const R = 5 + level * 1.2, L = 14 + level * 2;
       tur = `<rect x="-6" y="-3" width="${L + 6}" height="6" rx="3" fill="${wood2}"/><circle cx="${L}" cy="0" r="${R}" fill="${wood}" stroke="${wood2}" stroke-width="2"/><circle cx="${L}" cy="0" r="${R - 2.5}" fill="#8a8f99"/><circle cx="-3" cy="0" r="4" fill="#4a3424"/>`;
+    } else if (type === 'tesla') {
+      // bobina di rame con la sfera luminosa in cima (non ruota: il fulmine parte dalla sfera)
+      base = `<circle r="15" fill="#4a5468" stroke="#262c38" stroke-width="2.5"/>` +
+        [45, 135, 225, 315].map(a => `<circle cx="${(Math.cos(a / 57.3) * 10).toFixed(1)}" cy="${(Math.sin(a / 57.3) * 10).toFixed(1)}" r="1.8" fill="#8b95ab"/>`).join('');
+      const rings = 3 + level;
+      let coil = `<rect x="-4.5" y="${TESLA_ORB + 4}" width="9" height="${-TESLA_ORB - 2}" rx="3" fill="#8a4a12"/>`;
+      for (let i = 0; i < rings; i++) {
+        const y = -3 - i * (-TESLA_ORB - 8) / (rings - 1);
+        coil += `<ellipse cx="0" cy="${y.toFixed(1)}" rx="${(7.5 - i * 0.6).toFixed(1)}" ry="2.6" fill="#e08a3a" stroke="#8a4a12" stroke-width="1.2"/>`;
+      }
+      const R = 4 + level;
+      top = coil + `<circle class="t-glow" cy="${TESLA_ORB}" r="${R + 5}" fill="rgba(120,200,255,.35)"/>` +
+        `<circle cy="${TESLA_ORB}" r="${R}" fill="#bfe8ff" stroke="#3e9bff" stroke-width="2"/><circle cx="-1.6" cy="${TESLA_ORB - 1.8}" r="${(R / 3).toFixed(1)}" fill="#fff"/>` +
+        (level >= 3 ? [0, 90, 180, 270].map(a => { const c = Math.cos(a / 57.3), sn = Math.sin(a / 57.3); return `<path d="M${(c * (R + 2)).toFixed(1)} ${(TESLA_ORB + sn * (R + 2)).toFixed(1)} L${(c * (R + 6)).toFixed(1)} ${(TESLA_ORB + sn * (R + 6)).toFixed(1)}" stroke="#bfe8ff" stroke-width="1.6" stroke-linecap="round"/>`; }).join('') : '');
+    } else if (type === 'fiamma') {
+      // serbatoio rosso e ugello che ruota verso il bersaglio
+      base = `<rect x="-15" y="-15" width="30" height="30" rx="8" fill="#6b3a2a" stroke="#3e1d12" stroke-width="2.5"/>` +
+        `<path d="M-15 9 L-9 15 M-9 -15 L-15 -9 M15 -9 L9 -15 M9 15 L15 9" stroke="#ffd23f" stroke-width="2.5"/>`;
+      const L = FLAME_NOZZLE(level);
+      tur = `<rect x="0" y="-3.5" width="${L}" height="7" rx="2" fill="#5d6472" stroke="#2e333d" stroke-width="1.5"/>` +
+        `<path d="M${L - 2} -5.5 L${L + 3} -6.5 L${L + 3} 6.5 L${L - 2} 5.5Z" fill="#2e333d"/>` +
+        (level >= 2 ? `<ellipse cx="-3" cy="-7.5" rx="7" ry="4.5" fill="#d8352a" stroke="#7a1a10" stroke-width="1.3"/>` : '') +
+        `<ellipse cx="-3" cy="${level >= 2 ? 4 : 0}" rx="9" ry="${level >= 2 ? 5.5 : 7}" fill="#ff5a3a" stroke="#8c1f10" stroke-width="1.5"/><ellipse cx="-5" cy="${level >= 2 ? 2.5 : -2}" rx="4" ry="1.6" fill="rgba(255,255,255,.45)"/>` +
+        (level >= 3 ? `<rect x="-12" y="-1" width="6" height="2" fill="#ffd23f"/>` : '') +
+        `<circle cx="${L + 4}" cy="0" r="2.2" fill="#ffb02e"/><circle cx="${L + 4}" cy="0" r="1" fill="#fff3b0"/>`;
     } else {
       const hat = gold ? '#1b2a6b' : '#7b3fe4', hat2 = gold ? '#0b1440' : '#4a1d9c';
       base = `<circle r="15" fill="#9aa3b5" stroke="#5c6478" stroke-width="2.5"/><path d="M-15 0h30M-10 -11v6M10 -11v6M0 0v8M-8 8v5M8 8v5" stroke="#6f788c" stroke-width="1.5"/>`;
@@ -67,6 +94,24 @@ const Art = (function () {
     if (party && !boss) s += `<path d="M-4 -8.5 L1 -21 L5 -8" fill="#ffd23f" stroke="#e05a9a" stroke-width="1.2"/><circle cx="1" cy="-21" r="2" fill="#ff5fb0"/>`;
     if (boss) s += `<path d="M-8 -8.5 L-8 -15 L-4 -11.5 L0 -17 L4 -11.5 L8 -15 L8 -8.5Z" fill="#ffd23f" stroke="#a36b00" stroke-width="1.2"/><circle cx="0" cy="-12.5" r="1.4" fill="#ff4d6d"/>` +
       `<path d="M-6.5 -5 l4 1.6 M6.5 -5 l-4 1.6" stroke="#222" stroke-width="1.3" stroke-linecap="round"/>`;
+    return s + '</g>';
+  }
+
+  // Zeppelin: disegnato verso destra (+x), MapView lo ruota lungo il percorso
+  function zepInner(skins) {
+    skins = skins || [];
+    const glasses = skins.indexOf('occhiali') >= 0;
+    let s = `<ellipse cx="0" cy="15" rx="18" ry="3.5" fill="rgba(0,0,0,.22)"/><g class="z-rot">` +
+      `<path d="M-15 -5 L-26 -13 L-23 -2Z M-15 5 L-26 13 L-23 2Z" fill="#ff5a5a" stroke="#8c1f2a" stroke-width="1.2" stroke-linejoin="round"/>` +
+      `<path d="M-17 0 L-27 0" stroke="#8c1f2a" stroke-width="3" stroke-linecap="round"/>` +
+      `<rect x="-6" y="8" width="11" height="4.5" rx="2" fill="#6b4a2a" stroke="#3d2a14" stroke-width="1"/>` +
+      `<ellipse class="z-body" rx="21" ry="10" fill="#7f9cc9" stroke="rgba(0,0,0,.35)" stroke-width="1.5"/>` +
+      `<path d="M-9 -9.4 Q-11.5 0 -9 9.4 M-2 -9.9 Q-4.5 0 -2 9.9" stroke="#ffd23f" stroke-width="2.6" fill="none"/>` +
+      `<ellipse cx="3" cy="-5.2" rx="11" ry="2.2" fill="rgba(255,255,255,.45)"/>` +
+      `<g><circle cx="9" cy="-1.5" r="3.2" fill="#fff"/><circle cx="15.5" cy="-1.5" r="2.8" fill="#fff"/>` +
+      `<circle cx="10" cy="-1.3" r="1.6" fill="#111"/><circle cx="16.3" cy="-1.3" r="1.4" fill="#111"/></g>` +
+      `<path d="M10 4 q3.2 2.4 6.4 0" stroke="#222" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
+    if (glasses) s += `<rect x="5.5" y="-4.5" width="7" height="4.5" rx="1.5" fill="#111"/><rect x="13" y="-4.5" width="5.5" height="4.5" rx="1.5" fill="#111"/>`;
     return s + '</g>';
   }
 
@@ -186,5 +231,5 @@ const Art = (function () {
       <text x="80" y="88" text-anchor="middle" font-family="Bungee, sans-serif" font-size="13" fill="#ffd23f">ih ih ih!</text></svg>`;
   }
 
-  return { ICONS, tower, towerIcon, enemyInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
+  return { ICONS, TESLA_ORB, FLAME_NOZZLE, tower, towerIcon, enemyInner, zepInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
 })();

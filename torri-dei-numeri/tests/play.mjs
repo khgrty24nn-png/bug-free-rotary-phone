@@ -47,7 +47,10 @@ const tick = (page, ms) => page.waitForTimeout(ms);
 const noHScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 // i pulsanti risposta devono essere visibili e non coperti
+// (aspetta che il pannello sia sbloccato: da bloccato i pulsanti hanno pointer-events:none
+// e elementFromPoint non li vede, anche se niente li copre)
 async function answersClear(page) {
+  await page.waitForFunction(() => !document.getElementById('panel').classList.contains('locked'), null, { timeout: 4000 }).catch(() => {});
   return page.evaluate(() => Array.from(document.querySelectorAll('#answers .ans')).every(b => {
     const r = b.getBoundingClientRect();
     if (r.width < 48 || r.height < 48) return false;
@@ -171,7 +174,15 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
     await tick(page, 200);
     await shot(page, `${tag}-12-garage`);
     check(await page.evaluate(() => window.__tdn.save().owned.indexOf('catapulta') >= 0), 'catapulta comprata');
-    await page.click('#garage .item >> nth=8 >> .btn');
+    // le torri nuove: Lanciafiamme e Tesla
+    await page.click('#garage .item >> nth=2 >> .btn');
+    await page.click('#garage .item >> nth=3 >> .btn');
+    await tick(page, 200);
+    await shot(page, `${tag}-12b-garage-torri-nuove`);
+    const own = await page.evaluate(() => ({ owned: window.__tdn.save().owned.join(), team: window.__tdn.save().team.join() }));
+    check(own.owned === 'cannone,catapulta,fiamma,tesla', 'Lanciafiamme e Tesla comprati: ' + own.owned);
+    check(own.team === 'cannone,catapulta,fiamma,tesla', 'torri nuove entrate in squadra: ' + own.team);
+    await page.click('#garage .item >> nth=10 >> .btn');
     check(await page.evaluate(() => window.__tdn.save().equipped.indexOf('occhiali') >= 0), 'stile comprato e attivo');
     await page.click('#scr-garage .js-back');
     await page.click('.js-trofei');
@@ -185,7 +196,7 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
     await page.click('#scr-papa .js-back');
 
     // tutti i mondi: domanda e mappa a 400 px
-    await page.evaluate(() => { const s = window.__tdn.save(); s.unlocked = 6; s.owned = ['cannone', 'catapulta', 'mago']; });
+    await page.evaluate(() => { const s = window.__tdn.save(); s.unlocked = 6; s.owned = ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla']; s.team = ['catapulta', 'mago', 'fiamma', 'tesla']; });
     for (let m = 1; m <= 6; m++) {
       await page.evaluate(m => window.__tdn.ui.setup(m), m);
       await page.click('.js-go');
@@ -198,7 +209,7 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
       check(await answersClear(page), `mondo ${m}: risposte libere`);
       check(await noHScroll(page), `mondo ${m}: niente scroll orizzontale`);
       const types = await page.evaluate(() => window.__tdn.state().towers.map(t => t.type).join(','));
-      if (m === 6) check(/catapulta/.test(types) && /mago/.test(types), 'torri di tipo diverso costruite: ' + types);
+      if (m === 6) check(/catapulta/.test(types) && /mago/.test(types) && /fiamma/.test(types) && !/cannone/.test(types), 'torri della squadra costruite: ' + types);
       await page.evaluate(() => window.__tdn.state() && 0);
       await page.click('.js-pause');
       await page.click('#ov-pause .js-quit');
@@ -214,8 +225,76 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
     await page.reload();
     await page.waitForFunction(() => !!window.__tdn);
     const sv2 = await page.evaluate(() => window.__tdn.save());
-    check(sv2.unlocked === 6 && sv2.owned.length === 3 && sv2.skins.indexOf('occhiali') >= 0 && sv2.stats.tabelline && sv2.stats.tabelline.ok > 0, 'salvataggio persiste dopo ricarica');
+    check(sv2.unlocked === 6 && sv2.owned.length === 5 && sv2.team.length === 4 && sv2.skins.indexOf('occhiali') >= 0 && sv2.stats.tabelline && sv2.stats.tabelline.ok > 0, 'salvataggio persiste dopo ricarica');
   }
+  await ctx.close();
+}
+
+// ---- torri nuove e Zeppelin: squadra scelta nel setup, fulmine, fiamme, scoppio ----
+for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
+  console.log(`\n== torri nuove ${tag}`);
+  const seed = JSON.stringify({ v: 2, unlocked: 2, owned: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla'], team: ['cannone', 'catapulta', 'mago'], totals: { waves: 5 } });
+  const { page, ctx } = await newPage(W, H, { seed });
+  await page.evaluate(() => window.__tdn.ui.setup(2));
+  await tick(page, 150);
+  check(await page.locator('#setup-team .team-item.on').count() === 3, 'squadra salvata proposta nel setup');
+  // tolgo il Cannone, provo ad aggiungere 2 torri: la seconda non entra (max 4)
+  await page.click('#setup-team .team-item[data-type="cannone"]');
+  await page.click('#setup-team .team-item[data-type="fiamma"]');
+  await page.click('#setup-team .team-item[data-type="tesla"]');
+  await page.click('#setup-team .team-item[data-type="cannone"]');
+  await tick(page, 150);
+  const team = await page.evaluate(() => window.__tdn.save().team.join());
+  check(team === 'catapulta,mago,fiamma,tesla', 'squadra scelta toccando: ' + team);
+  check(!(await page.locator('#toast').isHidden()), 'avviso "al massimo 4"');
+  await page.locator('#setup-team').scrollIntoViewIfNeeded();
+  await shot(page, `${tag}-squadra`);
+  check(await noHScroll(page), 'setup squadra senza scroll orizzontale');
+  check(await page.evaluate(() => Array.from(document.querySelectorAll('#setup-team .team-item')).every(b => { const r = b.getBoundingClientRect(); return r.width >= 48 && r.height >= 48; })), 'squadra: tasti ≥ 48 px');
+  await page.click('.js-go');
+  await tick(page, 400);
+  const chips = await page.evaluate(() => Array.from(document.querySelectorAll('#type-chips .type-chip')).map(b => b.dataset.type).join());
+  check(chips === 'catapulta,mago,fiamma,tesla', 'in partita solo le torri della squadra: ' + chips);
+  check(await page.evaluate(() => window.__tdn.state().owned.join()) === 'catapulta,mago,fiamma,tesla', 'regole con la squadra');
+  // Tesla, Lanciafiamme, Lanciafiamme (scelti con i chip; la terza piazzola è vicina all'inizio del percorso)
+  for (const t of ['tesla', 'fiamma', 'fiamma']) {
+    await page.click(`#type-chips .type-chip[data-type="${t}"]`);
+    await page.evaluate(() => window.__tdn.answerRight()); await tick(page, 520);
+  }
+  const types = await page.evaluate(() => window.__tdn.state().towers.map(t => t.type).join());
+  check(types === 'tesla,fiamma,fiamma' && await page.evaluate(() => window.__tdn.state().phase === 'march'), 'costruite Tesla e Lanciafiamme: ' + types);
+  check(await answersClear(page), 'risposte libere con 4 chip');
+  check(await noHScroll(page), 'partita con 4 chip senza scroll orizzontale');
+  await page.evaluate(() => window.__tdn.addEnemy({ zep: true, hp: 24, kids: 5, kidHp: 3 }));
+  // fulmine Tesla
+  let sawChain = false;
+  for (let i = 0; i < 200 && !sawChain; i++) { await tick(page, 40); sawChain = (await page.evaluate(() => window.__tdn.live().chains)) > 0; }
+  check(sawChain, 'fulmine della Tesla visibile');
+  if (sawChain) await shot(page, `${tag}-tesla`);
+  // fiamme
+  let sawFlame = false;
+  for (let i = 0; i < 200 && !sawFlame; i++) { await tick(page, 40); sawFlame = (await page.evaluate(() => window.__tdn.live().flames)) >= 3; }
+  check(sawFlame, 'fiamme del Lanciafiamme visibili');
+  if (sawFlame) await shot(page, `${tag}-flame`);
+  // zeppelin: prima intero, poi lo scoppio con i figli
+  const zepUp = await page.evaluate(() => window.__tdn.state().enemies.some(e => e.zep));
+  if (zepUp) await shot(page, `${tag}-zeppelin-arriva`);
+  let sawPop = false;
+  for (let i = 0; i < 400 && !sawPop; i++) {
+    await tick(page, 40);
+    sawPop = !!(await page.evaluate(() => window.__tdn.seen().zepPop));
+    if (i % 25 === 24) await page.evaluate(() => window.__tdn.answerRight());
+  }
+  check(sawPop, 'zeppelin scoppiato');
+  if (sawPop) {
+    await tick(page, 120);
+    await shot(page, `${tag}-zeppelin`);
+    const kids = await page.evaluate(() => window.__tdn.state().enemies.filter(e => e.kid).length + window.__tdn.seen().pop);
+    check(kids >= 1, 'figli dello zeppelin in campo');
+  }
+  const clear = await answersClear(page);
+  check(clear, 'risposte libere durante fulmini e fiamme');
+  if (!clear) console.log('   stato: ' + JSON.stringify(await page.evaluate(() => ({ ph: window.__tdn.state().phase, h: window.__tdn.state().hearts, ov: Array.from(document.querySelectorAll('.overlay')).filter(o => !o.hidden).map(o => o.id) }))));
   await ctx.close();
 }
 
@@ -235,7 +314,9 @@ console.log('\n== localStorage disabilitato');
 // ---- migrazioni / salvataggi strani ----
 console.log('\n== migrazioni');
 const scenarios = [
-  ['JSON rovinato', '{non è json', s => s.bolts === 0 && s.unlocked === 1 && s.v === 1],
+  ['JSON rovinato', '{non è json', s => s.bolts === 0 && s.unlocked === 1 && s.v === 2 && Array.isArray(s.team) && !s.team.length],
+  ['save v1.0 senza squadra', JSON.stringify({ v: 1, bolts: 7, owned: ['cannone', 'catapulta', 'mago'], unlocked: 3, run: { mondo: 2, snap: { wave: 3, hearts: 9, maxHearts: 10, towers: [{ spot: 0, type: 'catapulta', level: 2 }], energy: 0, superMeter: 3, surplus: 0, nextType: 'mago', owned: ['cannone', 'catapulta', 'mago'] } } }), s => s.v === 2 && s.team.length === 0 && s.owned.length === 3 && s.bolts === 7 && s.run && s.run.mondo === 2],
+  ['squadra con torre non comprata', JSON.stringify({ v: 2, owned: ['cannone', 'mago'], team: ['tesla', 'mago', 'mago', 'laser'] }), s => s.team.join() === 'mago'],
   ['salvataggio senza versione e parziale', JSON.stringify({ bolts: 42, name: 'Pippo' }), s => s.bolts === 42 && s.name === 'Pippo' && s.owned[0] === 'cannone' && s.settings.tables.length === 9],
   ['tipi sbagliati', JSON.stringify({ v: 1, bolts: 'tanti', unlocked: 99, owned: ['laser', 'mago'], settings: { tables: [1, 7, 'x'] }, medals: { 1: 5, 2: 2 } }), s => s.bolts === 0 && s.unlocked === 6 && s.owned.join() === 'cannone,mago' && s.settings.tables.join() === '7' && !s.medals[1] && s.medals[2] === 2],
   ['partita salvata di un mondo bloccato', JSON.stringify({ v: 1, unlocked: 1, run: { mondo: 4, snap: { towers: [] } } }), s => s.run === null],
@@ -245,6 +326,19 @@ for (const [name, seed, ok] of scenarios) {
   const { page, ctx } = await newPage(400, 800, { seed });
   const s = await page.evaluate(() => window.__tdn.save());
   check(ok(s), 'migrazione: ' + name);
+  await ctx.close();
+}
+// salvataggio v1.0: la partita salvata riprende e il setup propone tutte le torri possedute
+{
+  const seed = scenarios.find(x => x[0] === 'save v1.0 senza squadra')[1];
+  const { page, ctx } = await newPage(400, 860, { seed });
+  await page.click('.js-continue');
+  await tick(page, 400);
+  const st = await page.evaluate(() => ({ m: window.__tdn.state().mondo, w: window.__tdn.state().wave, own: window.__tdn.state().owned.join(), ph: window.__tdn.state().phase }));
+  check(st.m === 2 && st.w === 4 && st.own === 'cannone,catapulta,mago' && st.ph === 'build', 'v1.0: Continua riprende la partita (' + JSON.stringify(st) + ')');
+  await page.click('.js-pause'); await page.click('#ov-pause .js-quit');
+  await page.evaluate(() => window.__tdn.ui.setup(1));
+  check(await page.locator('#setup-team .team-item.on').count() === 3, 'v1.0: squadra = torri possedute');
   await ctx.close();
 }
 
