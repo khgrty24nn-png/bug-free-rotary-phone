@@ -92,3 +92,10 @@ top of batch A on `claude/funny-cannon-wst27f`. If `torri-dei-numeri/` or v1.2 i
   the 90% row by ~20 points. Re-check both looks with the sim if you touch `bulk()`, enemy speed or the Caserma levels.
 - For Mondo 7 "all towers", the typical owner probably has the Caserma: add it to the Mondo 7 ownership and run both looks.
 - No skins for Lanciafiamme/Tesla/Caserma yet.
+
+## Done (v1.3)
+Batch C shipped as v1.3 (see `CHANGELOG.md` and `CLAUDE.md` → "Mondo 7" and "Re dei Mostriciattoli").
+Open points for a future batch:
+- Mondo 7 is too easy with the Caserma in the team (93–94% at 90%/6 s vs 61% with cannone+catapulta+fiamma+tesla).
+- The Re's Zeppelins come out of the cave, not out of the Re: released next to him they leaked straight into the castle.
+- No skins yet for Lanciafiamme, Tesla, Caserma.

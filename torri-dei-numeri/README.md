@@ -9,7 +9,7 @@ e le torri sparano da sole. Niente timer sulle domande, niente punizioni per gli
 Il file da giocare è **`dist/torri-dei-numeri.html`**: è un frammento HTML pronto per un Artifact di claude.ai
 (incollalo come pagina). Per provarlo nel browser apri `dist/preview.html`.
 
-## I sei mondi
+## I sette mondi
 
 | # | Mondo | Domande |
 |---|---|---|
@@ -19,8 +19,9 @@ Il file da giocare è **`dist/torri-dei-numeri.html`**: è un frammento HTML pro
 | 4 | Spiaggia | Frazioni: numeratore/denominatore, frazione di un numero, confronto, scrittura |
 | 5 | Spazio | Frazioni disegnate: pizze, barrette, cioccolata |
 | 6 | Vulcano | Problemi a uno e due passaggi |
+| 7 | Castello tra le Nuvole | **Gran finale**: tutto insieme (tabelline scelte, moltiplicazioni, numeri grandi, frazioni, frazioni disegnate, problemi), mai due argomenti uguali di fila. All'ondata 10 arriva il Re dei Mostriciattoli |
 
-Vincere un mondo sblocca il successivo. I bulloni guadagnati si spendono nel **Garage** (Catapulta, Mago, Lanciafiamme, Torre Tesla, Caserma con cavalieri o astronauti, aiuti di partenza, stili).
+Vincere un mondo sblocca il successivo; vincere il Mondo 7 fa diventare **Campione delle Torri**. I bulloni guadagnati si spendono nel **Garage** (Catapulta, Mago, Lanciafiamme, Torre Tesla, Caserma con cavalieri o astronauti, aiuti di partenza, stili).
 Prima di ogni mondo si sceglie **la squadra**: fino a 4 torri da portare in battaglia.
 La pagina **Per papà** mostra la precisione per argomento, per tabellina e le tabelline da ripassare.
 

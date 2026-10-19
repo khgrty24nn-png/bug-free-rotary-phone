@@ -9,19 +9,19 @@ Filippo ama Bloons TD 6: mostriciattoli-palloncino camminano su un percorso, le 
 ```
 build.mjs            concatena src/ → dist/torri-dei-numeri.html (frammento) + dist/preview.html
 src/00-head.html     <title> + Google Fonts (Bungee, Lexend) — il frammento DEVE iniziare con <title>
-src/10-style.css     tutto il CSS (temi mappa .t-prato … .t-vulcano, colori nemici .tier-N)
+src/10-style.css     tutto il CSS (temi mappa .t-prato … .t-vulcano, .t-nuvole; colori nemici .tier-N)
 src/20-body.html     schermate: home, mondi, setup, partita (+ overlay), garage, trofei, papà
 src/30-core.js       $, svgEl, salvataggio (SAVE_KEY, DEFAULT_SAVE, migrate, loadSave), Snd (WebAudio)
 src/40-rules.js      REGOLE PURE (niente DOM): costanti C, mappe, ondate, torri, step(), answer()…
-src/41-questions.js  GENERATORI DI DOMANDE PURI, uno per mondo
+src/41-questions.js  GENERATORI DI DOMANDE PURI, uno per mondo (il 7 = `misto`, mescola gli altri sei)
 src/50-sprites.js    Art: tutta la grafica SVG come stringhe
 src/60-map.js        MapView: disegna la mappa, pool di nodi nemici/proiettili, particelle, effetti
 src/70-screen.js     Game: ciclo rAF, domande, HUD, reazioni agli eventi delle regole
-src/80-result.js     Results: vittoria/medaglia, "Riprova"
+src/80-result.js     Results: vittoria/medaglia, "Riprova", Campione delle Torri (Mondo 7 vinto)
 src/85-ui.js         UI: home, mondi, setup, garage (SHOP), trofei (BADGES), papà
 src/90-boot.js       avvio + API di test (solo se window.__TDN_TEST__ === true)
 tests/unit.mjs       mappe, 18.000 domande generate, regole base (node, niente browser)
-tests/play.mjs       Playwright: gioca davvero, screenshot in tests/screens/ (anche phone-tesla/-flame/-zeppelin, phone-cavalieri/-astronauti), migrazioni, no-storage
+tests/play.mjs       Playwright: gioca davvero, screenshot in tests/screens/ (anche phone-tesla/-flame/-zeppelin, phone-cavalieri/-astronauti, phone-mondo7, phone-megaboss, phone-campione), migrazioni, no-storage
 tests/sim.mjs        simulazione di bilanciamento sulle regole vere
 tests/maps.mjs       controllo geometria piazzole/percorso
 ```
@@ -85,11 +85,35 @@ Tutti i `.js` finiscono in **una sola IIFE strict** (ordine = nome file). Niente
   `bulk(e)` = raggio extra di boss/Zeppelin per mira, colpi e catena.
 - Colore nemico = vita attuale (verde→blu→rosso→viola→oro), cambia mentre lo colpisci (strati come Bloons).
 - Boss alle ondate 5 e 10, costa 3 cuori se entra nel castello.
+- **Mondo 7 "Castello tra le Nuvole"** (`MONDI_N` = 7 in 30-core, `C.MONDI[6].mega`): il gran finale. Spirale arcobaleno
+  (MapView disegna 6 strisce sopra il percorso se il tema è `t-nuvole`, anche nell'anteprima), castello d'oro in mezzo
+  (`Art.castle(x, y, gold)`), decorazioni nuvole/isole volanti/mongolfiere. Carta a tutta riga con bordo d'oro nei Mondi.
+  Domande: `misto()` in 41-questions sceglie un argomento **diverso dall'ultimo** (peso = da quanto non esce), il gioco
+  passa `ctx.topics` (ultimi 8 argomenti, `recentTopics` in 70-screen). Ogni domanda tiene il suo `topic` → statistiche giuste;
+  le tabelline usano quelle scelte da papà (il setup mostra la scelta anche per il Mondo 7) e il ripasso dei fatti difficili
+  (`ctx.force` passa solo alle tabelline).
+- **Re dei Mostriciattoli** (Mega-Boss, `e.mega` + `e.boss`): ondata 10 dei mondi con `mega: true` (`isMegaWave()`).
+  Vita = boss dell'ondata 10 × `MEGA_HP_MUL`, velocità ×`MEGA_SPEED_MUL`, `bulk` = `MEGA_BULK` (26). Sotto il 66% e il 33%
+  (`MEGA_PHASES`) `megaPhases()` (chiamata da `damage()`) fa uscire `MEGA_ZEPS` Zeppelin **dalla grotta** (una volta per soglia;
+  con `MEGA_ZEP_HP`/`MEGA_ZEP_KIDS` più leggeri dei normali). Escono dalla grotta perché il Re di solito scende sotto il 66%
+  già a metà percorso: Zeppelin nati accanto a lui verso la fine entravano subito nel castello (prova: vittorie ~0%).
+  Eventi: `megaPhase` {phase, x, y}, `pop.mega`, `leak.mega` (costo `MEGA_LEAK` = 5, mai una partita persa di colpo).
+  Bulloni `BOLTS.mega` (30), primo finale vinto `BOLTS.winFirstFinal` (80). Barra della vita in alto sulla mappa con il nome
+  (`megaBar` in MapView), banner `.banner.mega` + fanfara a inizio ondata 10, pioggia di palloncini (`balloonUp`, solo effetto)
+  e coriandoli quando scoppia. Contatore `SAVE.totals.megas`, trofeo "Re dei Mostriciattoli". API test: `jumpWave(w)`.
 
 ## Bilanciamento
 
 Tutte le costanti in `C` dentro `src/40-rules.js`. I moltiplicatori `C.MONDI[m].hp` sono tarati con la sim perché le mappe
 hanno lunghezze diverse (Neve 900, Vulcano 1320). La difficoltà di ogni mondo entra gradualmente (`ramp` in `waveSpec`).
+Mondo 7: squadra `OWNED[7]` = cannone+catapulta+fiamma+tesla (ha comprato tutto, porta la più forte). Obiettivo 90%/6 s
+~55–65% al primo colpo e l'ondata 10 non dev'essere l'unico posto dove si perde (controllo `ok7` nella sim, `where10`).
+`C.MONDI[6].boss` è basso (1,7) perché il Re moltiplica già per `MEGA_HP_MUL`; vale anche per il boss dell'ondata 5.
+Verificato (v1.3, 400 partite): Mondo 7 a 90%/6 s 61%, sconfitte all'ondata 10 = 40% delle sconfitte.
+**Limite noto**: con la Caserma in squadra (catapulta+fiamma+tesla+caserma) il Mondo 7 a 90% sale a 93–94% (entrambi gli aspetti):
+i soldatini fermi al rally colpiscono a lungo il Re, che è lentissimo. Leve possibili: danno dei soldatini sui boss, `MEGA_SPEED_MUL`.
+Per l'ondata 10: `node tests/wave10.mjs 150` dice chi entra nel castello (Re, Zeppelin, altri), quanti cuori si hanno
+all'inizio dell'ondata e a che punto del percorso scattano le fasi (`M7='{"hp":4.1}'` e `SET='{...}'` per provare valori).
 Obiettivi verificati dalla sim (v1.2): Mondo 1 a 80%/6 s vince 100% perdendo ≤3 cuori (mediana 0); Mondo 6 a 90%/6 s vince ~65% al primo colpo;
 **con tutte le torri** (righe dedicate `ALL_TEAMS`: cannone+catapulta+fiamma+tesla, e catapulta+fiamma+tesla+caserma con i due aspetti;
 `SIM_ALL=a,b,c,d` per provarne una) Mondo 6 a 90% ≤ ~90% (oggi ~78% la migliore; con la Caserma ~65%).
@@ -108,7 +132,7 @@ Chiave **`torri-dei-numeri-v1`** (mai toccare `corsa-dei-robot-v1`). Ogni access
 `migrate()` ricostruisce sempre da `DEFAULT_SAVE` e copia solo campi validi. Se cambia il formato: alza `SAVE_VERSION`,
 aggiungi un blocco `if ((raw.v || 0) < N)` in `migrate()` e uno scenario nella sezione "migrazioni" di `tests/play.mjs`.
 `SAVE.run` = partita in corso (snapshot a inizio ondata) → pulsante "Continua" in home.
-`SAVE_VERSION` = 3 (v1.1: campo `team`; i salvataggi v1 hanno squadra vuota = tutte le torri possedute, max 4.
+`SAVE_VERSION` = 4 (v1.3: `unlocked` e medaglie fino a `MONDI_N` = 7, `totals.megas`; i salvataggi < 4 con la medaglia del Mondo 6 hanno il 7 già aperto). Prima: 3 (v1.1: campo `team`; i salvataggi v1 hanno squadra vuota = tutte le torri possedute, max 4.
 v1.2: campo `caserma` = aspetto dei soldatini, `'cavalieri'` per i salvataggi v1/v2 e per valori sconosciuti).
 Lo snapshot di una partita contiene `owned` = la squadra di allora: "Continua" usa quella, non quella del setup.
 
@@ -121,5 +145,5 @@ Lo snapshot di una partita contiene `owned` = la squadra di allora: "Continua" u
 
 ## Roadmap
 
-Fatti: `roadmap/BATCH_A.md` (v1.1: Tesla, Lanciafiamme, Zeppelin, squadra), `BATCH_B.md` (v1.2: Caserma, cavalieri/astronauti).
-Prossimo: `BATCH_C.md` (Mondo 7 e Mega-Boss). Ogni batch, prima di chiudere, aggiorna il file del batch successivo.
+Fatti: `roadmap/BATCH_A.md` (v1.1: Tesla, Lanciafiamme, Zeppelin, squadra), `BATCH_B.md` (v1.2: Caserma, cavalieri/astronauti),
+`BATCH_C.md` (v1.3: Mondo 7, Re dei Mostriciattoli, Campione delle Torri). Nessun batch successivo scritto: idee aperte in fondo a `BATCH_C.md`.

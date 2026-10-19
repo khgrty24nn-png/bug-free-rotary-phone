@@ -1,5 +1,43 @@
 # Novità
 
+## v1.3 — Il gran finale: Mondo 7 e il Re dei Mostriciattoli (ottobre 2026)
+
+Ciao Paolo! Ecco l'ultimo mondo, quello che chiude l'avventura.
+
+**Mondo 7: "Castello tra le Nuvole"**
+- Si sblocca vincendo il Mondo 6. Nella scelta dei mondi è una carta speciale, larga quanto la riga e con il bordo d'oro.
+- Una strada **arcobaleno** a spirale tra nuvole, isole volanti e mongolfiere, che finisce in un **castello d'oro**
+  proprio in mezzo alla mappa.
+- **Domande di tutti i mondi insieme**: tabelline (quelle che scegli tu, anche qui c'è la scelta), moltiplicazioni,
+  numeri grandi, frazioni, frazioni disegnate e problemi. Non capitano mai due domande dello stesso tipo di fila.
+  Il ripasso dopo un errore funziona come sempre, e le tabelline sbagliate spesso tornano ogni tanto.
+  Nella pagina "Per papà" ogni risposta finisce sotto il suo argomento.
+- Ci sono tutti i mostri: palloncini normali, Zeppelin e un boss all'ondata 5.
+
+**Ondata 10: il Re dei Mostriciattoli**
+- Prima dell'ondata un grande annuncio con la fanfara: "Arriva il Re dei Mostriciattoli!".
+- Il Re è enorme, viola, con mantello rosso, corona e scettro. È lentissimo. In alto sulla mappa c'è la sua barra
+  della vita con il nome.
+- Quando scende sotto due terzi e poi sotto un terzo della vita **chiama due Zeppelin**, che escono dalla grotta.
+- Quando scoppia esplode in una pioggia di palloncini e coriandoli (30 bulloni).
+- Se arriva al castello costa 5 cuori: tanti, ma mai la partita persa tutta in una volta. Riprova funziona come
+  sempre (stesse torri di inizio ondata, almeno 5 cuori e 2 risposte di preparazione in più a ogni tentativo).
+
+**Campione delle Torri**
+- Vincendo il Mondo 7 arriva una schermata speciale "Campione delle Torri!" con il nome di Filippo, le medaglie di
+  tutti e 7 i mondi e tantissimi coriandoli. Si vede solo sullo schermo, non scarica e non stampa niente.
+- La prima volta il Mondo 7 dà 80 bulloni di premio (gli altri mondi 25).
+- Trofei: c'è il nuovo "Re dei Mostriciattoli" (batterlo); "Giramondo" e "Tutto oro" ora contano tutti e 7 i mondi.
+- I salvataggi vecchi funzionano: se Filippo aveva già vinto il Mondo 6, trova il Mondo 7 già aperto.
+
+**Bilanciamento (simulazione, 400 partite per riga)**
+- Mondo 7, 9 risposte giuste su 10 (una ogni ~6 s) con la squadra più forte (Cannone, Catapulta, Lanciafiamme, Tesla):
+  vince al primo colpo il 61% delle volte. Le sconfitte sono divise tra l'ondata del Re (40%) e le ondate 7–9:
+  il Re non è l'unico ostacolo. Con Riprova si arriva sempre in fondo.
+- Da sapere: con la **Caserma** in squadra il Mondo 7 è molto più facile (93–94% a 9 su 10), perché i soldatini
+  colpiscono il Re, lento, per tutto il tempo. Lo sistemiamo in un prossimo giro, se Filippo lo trova troppo facile.
+- Gli altri mondi non cambiano: Mondo 1 (8 su 10) vince sempre perdendo in mediana 0 cuori; Mondo 6 (9 su 10) il 65%.
+
 ## v1.2 — La Caserma: cavalieri e astronauti (ottobre 2026)
 
 Ciao Paolo! Arriva una torre nuova, con i due aspetti decisi insieme a Filippo.

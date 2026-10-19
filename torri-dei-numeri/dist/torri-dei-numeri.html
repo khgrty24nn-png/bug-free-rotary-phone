@@ -632,7 +632,8 @@ function migrate(raw) {
     s.caserma = 'cavalieri';
   } else if (typeof raw.caserma === 'string' && Rules.C.LOOKS[raw.caserma]) s.caserma = raw.caserma;
   // v1.3: i mondi diventano 7 (sblocchi e medaglie fino a MONDI_N, qui sopra) e c'è il contatore totals.megas,
-  // che per i salvataggi vecchi parte da 0. Niente da convertire: chi aveva vinto il Mondo 6 deve ancora sbloccare il 7.
+  // che per i salvataggi vecchi parte da 0. Chi aveva già vinto il Mondo 6 trova il finale aperto.
+  if ((raw.v || 0) < 4 && s.medals[6] && s.unlocked < MONDI_N) s.unlocked = MONDI_N;
   if (raw.run && typeof raw.run === 'object' && raw.run.snap && Array.isArray(raw.run.snap.towers) && +raw.run.mondo >= 1 && +raw.run.mondo <= s.unlocked) s.run = raw.run;
   s.v = SAVE_VERSION;
   return s;
