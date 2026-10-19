@@ -20,12 +20,12 @@ try { execFileSync('node', [join(here, 'maps.mjs')], { stdio: 'pipe' }); console
 catch (e) { fails++; console.log('✗ mappe\n' + e.stdout); }
 
 // 2. domande: struttura, opzioni uniche, niente numeri strani
-const EXPECT_OPTS = { 1: [4], 2: [3], 3: [3, 4], 4: [3, 4], 5: [3, 4], 6: [4] };
-for (let m = 1; m <= 6; m++) {
+const EXPECT_OPTS = { 1: [4], 2: [3], 3: [3, 4], 4: [3, 4], 5: [3, 4], 6: [4], 7: [3, 4] };
+for (let m = 1; m <= 7; m++) {
   const R = rng(77 + m);
   let checked = 0;
   for (let i = 0; i < 3000; i++) {
-    const q = Questions.make(m, R, { tables: m === 1 ? [[2, 3, 4, 5, 6, 7, 8, 9, 10], [7], [3, 9]][i % 3] : null, name: 'Filippo' });
+    const q = Questions.make(m, R, { tables: m === 1 || m === 7 ? [[2, 3, 4, 5, 6, 7, 8, 9, 10], [7], [3, 9]][i % 3] : null, name: 'Filippo' });
     const labels = q.options.map(o => o.label);
     const where = `mondo ${m} «${q.text}» [${labels.join(' | ')}]`;
     ok(EXPECT_OPTS[m].indexOf(q.options.length) >= 0, 'numero opzioni ' + q.options.length + ' ' + where);
@@ -33,7 +33,7 @@ for (let m = 1; m <= 6; m++) {
     ok(q.answer >= 0 && q.answer < q.options.length, 'indice risposta ' + where);
     ok(!/undefined|NaN|null|Infinity|-\d/.test(q.text + labels.join() + q.hint), 'testo strano ' + where);
     ok(typeof q.key === 'string' && q.key.length > 2, 'chiave ' + where);
-    ok(Questions.TOPICS.length === 6, 'topics');
+    ok(Questions.TOPICS.length === 7, 'topics');
     // verifica la matematica dove possibile
     let mm;
     if ((mm = /^(\d+) × (\d+) = \?$/.exec(q.text))) ok(+labels[q.answer].replace(/\./g, '') === mm[1] * mm[2], 'tabellina sbagliata ' + where);
@@ -187,7 +187,7 @@ function firstInRange(mondo, spot, r) {
   ok(s3.hearts === h0 - C.ZEP_LEAK && C.ZEP_LEAK === 2, 'zeppelin nel castello: −2 cuori');
   ok(ev3.some(e => e.type === 'leak' && e.zep && e.cost === 2), 'evento leak zeppelin');
   // ondate: mai nelle prime tre, nel Mondo 1 solo 8 (uno) e 9 (due)
-  for (let m = 1; m <= 6; m++) for (let w = 1; w <= 3; w++) ok(!Rules.waveSpec(m, w).enemies.some(e => e.zep), `niente zeppelin mondo ${m} ondata ${w}`);
+  for (let m = 1; m <= 7; m++) for (let w = 1; w <= 3; w++) ok(!Rules.waveSpec(m, w).enemies.some(e => e.zep), `niente zeppelin mondo ${m} ondata ${w}`);
   const m1 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(w => Rules.waveSpec(1, w).enemies.filter(e => e.zep).length);
   ok(m1.join() === '0,0,0,0,0,0,0,1,2,0', 'zeppelin nel mondo 1: ' + m1.join());
   ok(Rules.waveSpec(6, 9).enemies.filter(e => e.zep).length >= 2, 'più zeppelin nei mondi avanti');
@@ -217,7 +217,7 @@ function arenaU(mondo, towers) { const s = arena(mondo, towers); s.queue = [{ at
   const K = C.TOWERS.caserma;
   // rally: sul percorso, dentro il raggio, il punto più avanti (passo 2) — per ogni mappa, piazzola e livello
   let bad = 0;
-  for (let m = 1; m <= 6; m++) {
+  for (let m = 1; m <= 7; m++) {
     const mp = Rules.getMap(m);
     for (const sp of mp.spots) for (const L of K.levels) {
       const rp = Rules.rallyPoint(mp, sp.i, L.range);
@@ -334,6 +334,86 @@ ok(C.LOOKS.cavalieri.reach < C.LOOKS.astronauti.reach && C.LOOKS.cavalieri.dmg >
     for (const pic of [q.visual && q.visual.pic].concat(q.options.map(o => o.pic)).filter(Boolean)) if (/(width|height|r)="-/.test(Art.pic(pic))) bad++;
   }
   ok(!bad, 'disegni delle frazioni senza misure negative: ' + bad);
+}
+
+// 7. Mondo 7: domande di tutti gli argomenti, mai tre uguali di fila (batch C)
+{
+  const R = rng(4077);
+  const topics = [], count = {};
+  let triple = 0, double = 0, tables = true, keys = true;
+  for (let i = 0; i < 600; i++) {
+    const q = Questions.make(7, R, { tables: [6, 7, 8], name: 'Filippo', topics: topics.slice(-8) });
+    topics.push(q.topic);
+    count[q.topic] = (count[q.topic] || 0) + 1;
+    const n = topics.length;
+    if (n >= 3 && topics[n - 1] === topics[n - 2] && topics[n - 2] === topics[n - 3]) triple++;
+    if (n >= 2 && topics[n - 1] === topics[n - 2]) double++;
+    if (q.topic === 'tabelline' && [6, 7, 8].indexOf(q.table) < 0) tables = false;
+    if (q.mondo !== 7 || Questions.MIX_KEYS.indexOf(q.topic) < 0) keys = false;
+  }
+  ok(Questions.MIX_KEYS.every(k => count[k] >= 60), 'mondo 7: tutti e 6 gli argomenti (' + JSON.stringify(count) + ')');
+  ok(!triple && !double, 'mondo 7: mai lo stesso argomento di fila (' + triple + ' tris, ' + double + ' doppi)');
+  ok(tables, 'mondo 7: tabelline scelte da papà');
+  ok(keys, 'mondo 7: ogni domanda tiene il suo argomento (statistiche di papà)');
+  // il ripasso delle tabelline difficili passa solo alle tabelline
+  const Rf = rng(9);
+  let forced = 0, bad = 0;
+  for (let i = 0; i < 300; i++) { const q = Questions.make(7, Rf, { tables: [6, 7, 8], force: [7, 8] }); if (q.topic === 'tabelline') { if (q.key === 't:7x8') forced++; else bad++; } }
+  ok(forced > 0 && !bad, 'mondo 7: le tabelline sbagliate tornano (' + forced + ')');
+}
+// 8. Mega-Boss del Mondo 7
+{
+  ok(Rules.isMegaWave(7, 10) && !Rules.isMegaWave(6, 10) && !Rules.isMegaWave(7, 5), 'mega-boss solo all\'ondata 10 del mondo 7');
+  const w10 = Rules.waveSpec(7, 10).enemies;
+  ok(w10.filter(e => e.mega).length === 1 && w10.filter(e => e.boss).length === 1, 'ondata 10: un solo Re dei Mostriciattoli');
+  ok(Rules.waveSpec(7, 5).enemies.some(e => e.boss && !e.mega), 'mondo 7 ondata 5: boss normale');
+  ok(Rules.waveSpec(7, 8).enemies.some(e => e.zep), 'mondo 7: ci sono gli Zeppelin');
+  const mq = w10.find(e => e.mega), boss5 = Rules.waveSpec(7, 5).enemies.find(e => e.boss);
+  ok(mq.hp === Math.round(Math.round(C.BOSS_HP[10] * C.MONDI[6].boss) * C.MEGA_HP_MUL) && mq.hp > 3 * boss5.hp, 'il Re ha più vita dei boss del suo mondo (' + mq.hp + ')');
+  // fasi: a 66% e a 33% libera gli Zeppelin, una volta sola per soglia, anche con tanti colpi piccoli
+  const s = arena(7, []);
+  s.queue = [{ at: 1e9, hp: 1, boss: false }];
+  const mp = Rules.getMap(7), d = 300, p = Rules.posAt(mp.path, d);
+  const m = { id: s.nextId++, hp: 300, maxHp: 300, d, x: p.x, y: p.y, ang: p.ang, speed: 0, boss: true, mega: true, phase: 0, zepSpec: mq.zep, pending: 0, alive: true };
+  s.enemies.push(m);
+  const ev = [];
+  s.superMeter = 0;
+  const hit = n => { for (let k = 0; k < n; k++) { s.superMeter = C.SUPER_MAX; Rules.useSuper(s, ev); } };
+  // un colpo da 12% alla volta (Super sul boss): 300 → sotto 198 dopo 3, sotto 99 dopo 6
+  hit(2);
+  ok(!ev.some(e => e.type === 'megaPhase'), 'nessuna fase sopra il 66%');
+  hit(1);
+  const ph1 = ev.filter(e => e.type === 'megaPhase');
+  ok(ph1.length === 1 && ph1[0].phase === 1, 'prima fase sotto il 66%');
+  ok(s.enemies.filter(e => e.zep).length === C.MEGA_ZEPS, 'escono ' + C.MEGA_ZEPS + ' Zeppelin');
+  ok(s.enemies.filter(e => e.zep).every(e => e.d <= 0 && e.kids > 0), 'gli Zeppelin escono dalla grotta');
+  hit(2);
+  ok(ev.filter(e => e.type === 'megaPhase').length === 1, 'nessuna fase doppia');
+  hit(1);
+  ok(ev.filter(e => e.type === 'megaPhase').length === 2 && ev.filter(e => e.type === 'spawn' && e.megaKid).length === 2 * C.MEGA_ZEPS, 'seconda fase sotto il 33%');
+  hit(10);
+  ok(ev.filter(e => e.type === 'megaPhase').length === 2 && ev.filter(e => e.type === 'spawn' && e.megaKid).length === 2 * C.MEGA_ZEPS, 'solo due fasi in tutto');
+  m.hp = 1; s.superMeter = C.SUPER_MAX; Rules.useSuper(s, ev);
+  const pop = ev.find(e => e.type === 'pop' && e.mega);
+  ok(pop && pop.bolts === C.BOLTS.mega && !m.alive, 'Re scoppiato: bulloni speciali');
+  // se entra nel castello costa 5 cuori, non tutti
+  const s3 = arena(7, []);
+  s3.queue = [{ at: 1e9, hp: 1, boss: false }];
+  const pe = Rules.posAt(mp.path, mp.path.total - 0.01);
+  s3.enemies.push({ id: s3.nextId++, hp: 500, maxHp: 500, d: mp.path.total - 0.01, x: pe.x, y: pe.y, ang: 0, speed: 30, boss: true, mega: true, phase: 0, zepSpec: mq.zep, pending: 0, alive: true });
+  const ev3 = []; const h0 = s3.hearts;
+  Rules.step(s3, 0.05, ev3);
+  ok(C.MEGA_LEAK === 5 && s3.hearts === h0 - 5 && ev3.some(e => e.type === 'leak' && e.mega && e.cost === 5), 'Re nel castello: −5 cuori');
+  ok(s3.phase !== 'over', 'mai una partita persa di colpo');
+  // la vera ondata: il Re nasce dalla coda con la sua velocità lenta
+  const s4 = Rules.newRun(7, { owned: ['cannone'] });
+  for (let w = 0; w < 9; w++) Rules.beginWave(s4, []);
+  Rules.beginWave(s4, []);
+  ok(s4.wave === 10 && s4.waveMega, 'ondata del Re segnata');
+  Rules.startMarch(s4, []);
+  for (let k = 0; k < 30 * 30 && !s4.enemies.some(e => e.mega); k++) Rules.step(s4, 1 / 30, []);
+  const me = s4.enemies.find(e => e.mega);
+  ok(me && Math.abs(me.speed - C.ENEMY_SPEED * C.MEGA_SPEED_MUL) < 1e-9 && Rules.bulk(me) === C.MEGA_BULK, 'Re lento e grosso');
 }
 
 if (fails) { console.log(`\n${fails} test falliti`); process.exit(1); }

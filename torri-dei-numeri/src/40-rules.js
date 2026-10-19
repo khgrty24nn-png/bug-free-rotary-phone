@@ -12,6 +12,10 @@ const Rules = (function () {
     PATH_W: 40, SPOT_R: 24,
     HEARTS: 10, BOSS_LEAK: 3, ZEP_LEAK: 2, RETRY_MIN_HEARTS: 5,
     WAVES: 10, BOSS_WAVES: [5, 10],
+    // Mega-Boss "Il Re dei Mostriciattoli" (ondata 10 dei mondi con mega: true): enorme, lento, a 66% e 33%
+    // di vita libera MEGA_ZEPS Zeppelin. Se entra nel castello costa MEGA_LEAK cuori (mai tutto in una volta).
+    MEGA_LEAK: 5, MEGA_SPEED_MUL: 0.42, MEGA_HP_MUL: 1.6, MEGA_PHASES: [0.66, 0.33], MEGA_ZEPS: 2, MEGA_BULK: 26, MEGA_ZEP_GAP: 26,
+    MEGA_ZEP_HP: 1, MEGA_ZEP_KIDS: 4,     // Zeppelin delle fasi: vita = MEGA_ZEP_HP × media dell'ondata, figli più leggeri
     ENEMY_SPEED: 30,                   // unità al secondo, costante
     BOSS_SPEED_MUL: 0.6,
     MAX_LIVE: 40,                      // nemici in coda che entrano insieme (i figli degli Zeppelin non contano)
@@ -28,7 +32,7 @@ const Rules = (function () {
     SUPER_FRAC: 0.4, SUPER_BOSS_FRAC: 0.12, // il Super toglie il 40% della vita a tutti
     RETRY_BONUS: 2,                    // ogni Riprova della stessa ondata: +2 risposte di preparazione
     BOMB_EVERY: 5, BOMB_BOSS_FRAC: 0.2, BOMB_ZEP_FRAC: 0.5, // bombardamento ogni 5 risposte "in più"
-    BOLTS: { wave: 3, boss: 10, surplus: 1, winFirst: 25, winReplay: 10, gold: 10 },
+    BOLTS: { wave: 3, boss: 10, mega: 30, surplus: 1, winFirst: 25, winReplay: 10, gold: 10, winFirstFinal: 80 },
     TOWER_ORDER: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla', 'caserma'],
     TOWERS: {
       cannone: {
@@ -89,7 +93,8 @@ const Rules = (function () {
       { hp: 0.95, count: 1.10, boss: 0.96 },
       { hp: 1.60, count: 1.15, boss: 1.46 },
       { hp: 1.75, count: 1.20, boss: 1.58 },
-      { hp: 4.60, count: 1.25, boss: 3.77 }
+      { hp: 4.60, count: 1.25, boss: 3.77 },
+      { hp: 4.10, count: 1.25, boss: 1.70, mega: true }   // Mondo 7, il finale (boss basso: il Re ha già MEGA_HP_MUL)
     ],
     WAVE_HP0: 7, WAVE_HP_GROW: 1.25, WAVE_COUNT0: 8, WAVE_COUNT_STEP: 1.6,
     BOSS_HP: { 5: 350, 10: 1120 },
@@ -115,7 +120,11 @@ const Rules = (function () {
       spots: [[235, 110], [155, 110], [60, 150], [345, 110], [235, 225], [345, 220], [60, 60], [55, 215]] },
     { name: 'Vulcano', theme: 't-vulcano',
       path: [[-30, 40], [360, 40], [360, 130], [40, 130], [40, 220], [360, 220], [360, 330]],
-      spots: [[200, 85], [120, 175], [280, 175], [60, 85], [300, 85], [200, 175], [120, 265], [280, 265]] }
+      spots: [[200, 85], [120, 175], [280, 175], [60, 85], [300, 85], [200, 175], [120, 265], [280, 265]] },
+    // il finale: una spirale arcobaleno che finisce al castello d'oro in mezzo alle nuvole
+    { name: 'Castello tra le Nuvole', theme: 't-nuvole',
+      path: [[-30, 45], [355, 45], [355, 255], [45, 255], [45, 145], [200, 145]],
+      spots: [[175, 95], [255, 95], [95, 95], [311, 95], [175, 200], [255, 200], [95, 200], [311, 200]] }
   ];
 
   function buildPath(points) {
@@ -191,7 +200,16 @@ const Rules = (function () {
       const pups = w === 5 ? 4 : 6;
       const pupHp = Math.max(1, Math.round(C.WAVE_HP0 * mult * Math.pow(C.WAVE_HP_GROW, w - 3)));
       for (let i = 0; i < pups; i++) list.push({ at: i * gap, hp: pupHp, boss: false });
-      list.push({ at: pups * gap + 1.5, hp: Math.round(C.BOSS_HP[w] * (1 + (M.boss - 1) * ramp)), boss: true });
+      const bossHp = Math.round(C.BOSS_HP[w] * (1 + (M.boss - 1) * ramp));
+      if (isMegaWave(mondo, w)) {
+        // il Re dei Mostriciattoli: si porta dietro gli Zeppelin delle sue due "fasi"
+        const avg = C.WAVE_HP0 * mult * Math.pow(C.WAVE_HP_GROW, w - 1);
+        const lo = Math.max(1, Math.round(avg / 1.5));
+        list.push({ at: pups * gap + 2, hp: Math.round(bossHp * C.MEGA_HP_MUL), boss: true, mega: true,
+          zep: { hp: Math.max(10, Math.round(avg * C.MEGA_ZEP_HP)), kids: C.MEGA_ZEP_KIDS, kidHp: Math.max(1, Math.round(lo * C.ZEP_KID_HP)) } });
+        return { enemies: list, boss: true, mega: true };
+      }
+      list.push({ at: pups * gap + 1.5, hp: bossHp, boss: true });
       return { enemies: list, boss: true };
     }
     const n0 = Math.round((C.WAVE_COUNT0 + C.WAVE_COUNT_STEP * (w - 1)) * M.count);
@@ -216,6 +234,8 @@ const Rules = (function () {
     }
     return { enemies: list, boss: false };
   }
+
+  function isMegaWave(mondo, w) { return w === C.WAVES && !!(C.MONDI[mondo - 1] && C.MONDI[mondo - 1].mega); }
 
   // quanti Zeppelin in un'ondata: uno o due nel Mondo 1 (ondate 8–9), di più dal Mondo 2
   function zepCount(mondo, w) {
@@ -270,6 +290,7 @@ const Rules = (function () {
     s.buildLeft = C.BUILD_ANSWERS[s.wave - 1] + C.RETRY_BONUS * (s.waveRetries || 0);
     s.queue = waveSpec(s.mondo, s.wave).enemies.slice();
     s.waveBoss = isBossWave(s.wave);
+    s.waveMega = isMegaWave(s.mondo, s.wave);
     s.snap = persistentPart(s);
     s.snap.wave = s.wave - 1;
     ev && ev.push({ type: 'wave', wave: s.wave, boss: s.waveBoss });
@@ -401,14 +422,15 @@ const Rules = (function () {
   // un nemico nuovo sul percorso alla distanza d (q = voce della coda)
   function mkEnemy(s, q, d, mp) {
     const p = posAt(mp.path, d);
-    const mul = q.boss ? C.BOSS_SPEED_MUL : q.zep ? C.ZEP_SPEED_MUL : 1;
+    const mul = q.mega ? C.MEGA_SPEED_MUL : q.boss ? C.BOSS_SPEED_MUL : q.zep ? C.ZEP_SPEED_MUL : 1;
     const e = { id: s.nextId++, hp: q.hp, maxHp: q.hp, d, x: p.x, y: p.y, ang: p.ang, speed: C.ENEMY_SPEED * mul, boss: !!q.boss, pending: 0, alive: true };
-    if (q.zep) { e.zep = true; e.kids = q.kids; e.kidHp = q.kidHp; }
+    if (q.mega) { e.mega = true; e.phase = 0; e.zepSpec = q.zep; }
+    else if (q.zep) { e.zep = true; e.kids = q.kids; e.kidHp = q.kidHp; }
     return e;
   }
 
   // raggio "di contatto": boss e Zeppelin sono più grossi
-  function bulk(e) { return e.boss ? 18 : e.zep ? 10 : 0; }
+  function bulk(e) { return e.mega ? C.MEGA_BULK : e.boss ? 18 : e.zep ? 10 : 0; }
 
   // opts.burn: danno del Lanciafiamme (niente lampo bianco)
   function damage(s, e, dmg, ev, opts) {
@@ -418,10 +440,14 @@ const Rules = (function () {
     const p = e;
     if (e.hp <= 0) {
       e.alive = false;
-      if (e.boss) { s.boltsRun += C.BOLTS.boss; }
-      ev && ev.push({ type: 'pop', x: p.x, y: p.y, tier: before, boss: e.boss, zep: !!e.zep, id: e.id, bolts: e.boss ? C.BOLTS.boss : 0 });
+      const bolts = e.mega ? C.BOLTS.mega : e.boss ? C.BOLTS.boss : 0;
+      s.boltsRun += bolts;
+      ev && ev.push({ type: 'pop', x: p.x, y: p.y, tier: before, boss: e.boss, mega: !!e.mega, zep: !!e.zep, id: e.id, bolts });
       if (e.zep) releaseKids(s, e, ev);
-    } else if (!e.boss && !e.zep && tierOf(e.hp) !== before) {
+      return;
+    }
+    if (e.mega) megaPhases(s, e, ev);
+    if (!e.boss && !e.zep && tierOf(e.hp) !== before) {
       ev && ev.push({ type: 'layer', x: p.x, y: p.y, tier: before, id: e.id });
     } else {
       ev && ev.push({ type: 'hurt', id: e.id, boss: e.boss, burn: !!(opts && opts.burn) });
@@ -439,6 +465,23 @@ const Rules = (function () {
       e.kid = true;
       s.born.push(e);
       ev && ev.push({ type: 'spawn', id: e.id, boss: false, hp: e.hp, kid: true, fromX: z.x, fromY: z.y });
+    }
+  }
+
+  // Mega-Boss: scendendo sotto il 66% e il 33% di vita chiama gli Zeppelin, una volta per soglia.
+  // Escono dalla grotta (inizio del percorso): se uscissero accanto a lui, verso la fine, entrerebbero
+  // subito nel castello senza che le torri possano fare niente.
+  function megaPhases(s, e, ev) {
+    const mp = getMap(s.mondo);
+    while (e.phase < C.MEGA_PHASES.length && e.hp <= e.maxHp * C.MEGA_PHASES[e.phase]) {
+      e.phase++;
+      const z = e.zepSpec;
+      for (let k = 0; k < C.MEGA_ZEPS; k++) {
+        const ze = mkEnemy(s, { hp: z.hp, zep: true, kids: z.kids, kidHp: z.kidHp }, -C.MEGA_ZEP_GAP * k, mp);
+        s.born.push(ze);
+        ev && ev.push({ type: 'spawn', id: ze.id, boss: false, zep: true, hp: ze.hp, fromX: e.x, fromY: e.y, megaKid: true });
+      }
+      ev && ev.push({ type: 'megaPhase', phase: e.phase, x: e.x, y: e.y, id: e.id, n: C.MEGA_ZEPS });
     }
   }
 
@@ -485,7 +528,7 @@ const Rules = (function () {
   }
 
   function inCone(sp, ang, L, e) {
-    const r = e.boss ? 20 : e.zep ? 12 : 6;
+    const r = e.mega ? 28 : e.boss ? 20 : e.zep ? 12 : 6;
     const dx = e.x - sp.x, dy = e.y - sp.y, dist = Math.hypot(dx, dy);
     if (dist > L.range + r) return false;
     if (dist < r) return true;
@@ -622,7 +665,7 @@ const Rules = (function () {
       const q = s.queue.shift();
       const e = mkEnemy(s, q, 0, mp);
       s.enemies.push(e); live++;
-      ev && ev.push({ type: 'spawn', id: e.id, boss: e.boss, zep: !!e.zep, hp: e.hp });
+      ev && ev.push({ type: 'spawn', id: e.id, boss: e.boss, mega: !!e.mega, zep: !!e.zep, hp: e.hp });
     }
     // movimento
     for (const e of s.enemies) {
@@ -632,9 +675,9 @@ const Rules = (function () {
       e.x = p.x; e.y = p.y; e.ang = p.ang;
       if (e.d >= mp.path.total) {
         e.alive = false;
-        const cost = e.boss ? C.BOSS_LEAK : e.zep ? C.ZEP_LEAK : 1;
+        const cost = e.mega ? C.MEGA_LEAK : e.boss ? C.BOSS_LEAK : e.zep ? C.ZEP_LEAK : 1;
         s.hearts = Math.max(0, s.hearts - cost);
-        ev && ev.push({ type: 'leak', id: e.id, boss: e.boss, zep: !!e.zep, cost });
+        ev && ev.push({ type: 'leak', id: e.id, boss: e.boss, mega: !!e.mega, zep: !!e.zep, cost });
       }
     }
     // torri
@@ -668,7 +711,7 @@ const Rules = (function () {
           for (const o of s.enemies) {
             if (!o.alive) continue;
             const q = o;
-            const rr = p.splash + (o.boss ? 16 : o.zep ? 10 : 0);
+            const rr = p.splash + (o.mega ? 24 : o.boss ? 16 : o.zep ? 10 : 0);
             if ((q.x - p.tx) * (q.x - p.tx) + (q.y - p.ty) * (q.y - p.ty) <= rr * rr) damage(s, o, p.dmg, ev);
           }
           continue;
@@ -680,7 +723,7 @@ const Rules = (function () {
       else if (!p.lost) { p.lost = true; }
       const dx = p.tx - p.x, dy = p.ty - p.y, dist = Math.hypot(dx, dy), stepLen = p.speed * dt;
       p.life -= dt;
-      if (dist <= stepLen + (e && e.boss ? 14 : e && e.zep ? 10 : 4)) {
+      if (dist <= stepLen + (e && e.mega ? 22 : e && e.boss ? 14 : e && e.zep ? 10 : 4)) {
         if (e && e.alive && !p.lost) { e.pending -= p.dmg; damage(s, e, p.dmg, ev); ev && ev.push({ type: 'hit', x: p.tx, y: p.ty, id: p.id, kind: p.kind }); }
         else ev && ev.push({ type: 'fizzle', id: p.id });
         continue;
@@ -728,7 +771,7 @@ const Rules = (function () {
   }
 
   return {
-    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, tierOf, zepCount, inCone, rallyPoint, unitSlot, walkUnits,
+    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, isMegaWave, tierOf, zepCount, inCone, bulk, rallyPoint, unitSlot, walkUnits,
     newRun, beginWave, startMarch, retryWave, resumeRun, persistentPart, answer, nextAction, towerAt,
     superReady, useSuper, step, advance, medalFor, clone, cycleType
   };

@@ -9,7 +9,7 @@
    R è una funzione random [0,1) passata da fuori (riproducibile nei test).
    ============================================================ */
 const Questions = (function () {
-  const TOPICS = ['Tabelline', 'Moltiplicazioni', 'Numeri grandi', 'Frazioni', 'Frazioni visive', 'Problemi'];
+  const TOPICS = ['Tabelline', 'Moltiplicazioni', 'Numeri grandi', 'Frazioni', 'Frazioni visive', 'Problemi', 'Tutto insieme'];
 
   function ri(R, a, b) { return a + Math.floor(R() * (b - a + 1)); }
   function pick(R, arr) { return arr[Math.floor(R() * arr.length)]; }
@@ -304,7 +304,29 @@ const Questions = (function () {
     return Object.assign(o, { topic: 'problemi', key: 'p:' + i + ':' + ans, text, hint, cols: 2, long: true });
   }
 
-  const GEN = [null, tabelline, moltiplicazioni, numeri, frazioni, frazioniVisive, problemi];
+  /* ---------------- Mondo 7: tutto insieme ---------------- */
+  // Un argomento diverso dall'ultimo (mai due uguali di fila, quindi mai tre), preferendo quelli
+  // che non si vedono da più tempo. ctx.topics = argomenti recenti (dal più vecchio), lo tiene il gioco.
+  // Ogni domanda resta del suo argomento (q.topic), così le statistiche di papà vanno al posto giusto.
+  const MIX = [tabelline, moltiplicazioni, numeri, frazioni, frazioniVisive, problemi];
+  const MIX_KEYS = ['tabelline', 'moltiplicazioni', 'numeri', 'frazioni', 'visive', 'problemi'];
+  function misto(R, ctx) {
+    const recent = ctx.topics || [];
+    const last = recent[recent.length - 1];
+    // peso: 1 + quante domande fa è uscito (o 8 se non è tra le recenti)
+    const w = MIX_KEYS.map(k => {
+      if (k === last) return 0;
+      const i = recent.lastIndexOf(k);
+      return i < 0 ? 8 : 1 + (recent.length - 1 - i);
+    });
+    let r = R() * w.reduce((a, b) => a + b, 0), g = -1;
+    for (let i = 0; i < w.length; i++) { if (!w[i]) continue; g = i; if (r < w[i]) break; r -= w[i]; }
+    const sub = Object.assign({}, ctx);
+    if (MIX_KEYS[g] !== 'tabelline') delete sub.force;
+    return MIX[g](R, sub);
+  }
+
+  const GEN = [null, tabelline, moltiplicazioni, numeri, frazioni, frazioniVisive, problemi, misto];
 
   // ctx: { tables, name, nameF, recent: [chiavi recenti da evitare] }
   function make(mondo, R, ctx) {
@@ -319,5 +341,5 @@ const Questions = (function () {
     return q;
   }
 
-  return { TOPICS, make, reshuffle, fmt, fracWords, _gen: GEN };
+  return { TOPICS, MIX_KEYS, make, reshuffle, fmt, fracWords, _gen: GEN };
 })();

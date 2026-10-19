@@ -21,7 +21,9 @@ function rng(seed) {
 
 // squadra del giocatore tipico: Tesla (220) e Lanciafiamme (160) costano più di un mondo vinto,
 // quindi nei mondi 1–5 di solito non ci sono; al Mondo 6 ha messo da parte per il Lanciafiamme.
-const OWNED = { 1: ['cannone'], 2: ['cannone', 'catapulta'], 3: ['cannone', 'catapulta', 'mago'], 4: ['cannone', 'catapulta', 'mago'], 5: ['cannone', 'catapulta', 'mago'], 6: ['cannone', 'catapulta', 'mago', 'fiamma'] };
+const OWNED = { 1: ['cannone'], 2: ['cannone', 'catapulta'], 3: ['cannone', 'catapulta', 'mago'], 4: ['cannone', 'catapulta', 'mago'], 5: ['cannone', 'catapulta', 'mago'], 6: ['cannone', 'catapulta', 'mago', 'fiamma'],
+  // Mondo 7, il finale: ha comprato tutto e porta la squadra più forte da 4
+  7: ['cannone', 'catapulta', 'fiamma', 'tesla'] };
 // aspetto dei soldatini della Caserma: SIM_LOOK=astronauti (default cavalieri)
 const LOOK = process.env.SIM_LOOK || 'cavalieri';
 // "con tutte le torri": squadre forti da 4 (misurano quanto le torri nuove rendono facile il gioco).
@@ -97,7 +99,7 @@ function pct(x) { return (100 * x).toFixed(0).padStart(3) + '%'; }
 const rows = [];
 console.log(`Simulazione: ${N} partite per riga, risposta ogni ~T s, pausa errore ${LOCK}s\n`);
 console.log('Mondo  prec.  T   vittorie  cuori persi(med/p90)  dove si perde (ondata: %)        riprova medie  bulloni  medaglie o/a/b');
-for (let m = 1; m <= 6; m++) {
+for (let m = 1; m <= 7; m++) {
   if (ONLY && ONLY.indexOf(m) < 0) continue;
   for (const [acc, T] of [[0.8, 6], [0.9, 6], [0.7, 8]]) {
     let wins = 0; const lost = []; const where = {}; let retr = 0; let bolts = 0; const med = [0, 0, 0, 0];
@@ -107,14 +109,14 @@ for (let m = 1; m <= 6; m++) {
     }
     if (!QUICK) for (let i = 0; i < Math.min(N, 100); i++) retr += playMondo(m, acc, T, 99 + i * 31 + m, true).retries;
     const ws = Object.keys(where).sort((a, b) => where[b] - where[a]).slice(0, 4).map(k => `${k}:${pct(where[k] / N).trim()}`).join(' ');
-    const row = { m, acc, T, win: wins / N, lostMed: lost.length ? median(lost) : NaN, lostP90: lost.length ? lost.slice().sort((a, b) => a - b)[Math.floor(lost.length * 0.9)] : NaN, retr: retr / Math.min(N, 100) };
+    const row = { m, acc, T, where10: (where[10] || 0) / Math.max(1, N - wins), win: wins / N, lostMed: lost.length ? median(lost) : NaN, lostP90: lost.length ? lost.slice().sort((a, b) => a - b)[Math.floor(lost.length * 0.9)] : NaN, retr: retr / Math.min(N, 100) };
     rows.push(row);
     console.log(`  ${m}    ${(acc * 100).toFixed(0)}%   ${T}    ${pct(row.win)}      ${String(row.lostMed).padStart(3)} / ${String(row.lostP90).padEnd(3)}          ${ws.padEnd(32)} ${row.retr.toFixed(2).padStart(6)}      ${(bolts / Math.max(1, wins)).toFixed(0).padStart(4)}    ${med[3]}/${med[2]}/${med[1]}`);
   }
 }
 
 if (!QUICK) console.log('\nControllo passivo (torri del giocatore tipico 80%/6s, nessuna risposta durante la marcia) — cuori persi mediani per ondata:');
-for (let m = 1; m <= 6; m++) {
+for (let m = 1; m <= 7; m++) {
   if (QUICK || (ONLY && ONLY.indexOf(m) < 0)) continue;
   const all = [];
   for (let i = 0; i < 60; i++) all.push(passiveCheck(m, 0.8, 6, 555 + i * 13 + m));
@@ -126,7 +128,7 @@ for (let m = 1; m <= 6; m++) {
 // obiettivi di accettazione
 // potenza tipica a inizio ondata
 console.log('\nGiocatore tipico (80%/6s) a inizio marcia: torri/livelli totali, HP ondata');
-for (let m = 1; m <= 6; m++) {
+for (let m = 1; m <= 7; m++) {
   if (ONLY && ONLY.indexOf(m) < 0) continue;
   const R = rng(4242 + m);
   const s = Rules.newRun(m, { owned: OWNED[m] });
@@ -147,7 +149,7 @@ const allRows = {};
 for (const [team, look] of ALL_TEAMS) {
   const label = team.join(', ') + (team.indexOf('caserma') >= 0 ? ' — ' + look : '');
   console.log(`\nCon tutte le torri (squadra ${label}), 90%/6s:`);
-  for (let m = 4; m <= 6; m++) {
+  for (let m = 4; m <= 7; m++) {
     if (ONLY && ONLY.indexOf(m) < 0) continue;
     let wins = 0; const lost = [];
     for (let i = 0; i < N; i++) {
@@ -171,4 +173,11 @@ if (allRows[6] !== undefined) {
   okAll = allRows[6] <= 0.92;
   console.log(`Obiettivo Mondo 6 con tutte le torri (90%, 6s): non oltre ~90% (la squadra migliore) → ${pct(allRows[6])} ${okAll ? '✓' : '✗'}`);
 }
-if (!(ok1 && ok6 && okAll)) process.exitCode = 1;
+// Mondo 7 (il finale, squadra "tutte le torri"): ~55–65% al primo colpo, e non si perde solo contro il Re
+const m7 = rows.find(r => r.m === 7 && r.acc === 0.9 && r.T === 6);
+let ok7 = true;
+if (m7) {
+  ok7 = m7.win >= 0.5 && m7.win <= 0.7 && m7.where10 < 0.8;
+  console.log(`Obiettivo Mondo 7 (90%, 6s): vince ~55–65% e l'ondata 10 non è l'unico ostacolo → ${pct(m7.win)}, perse all'ondata 10: ${pct(m7.where10)} delle sconfitte ${ok7 ? '✓' : '✗'}`);
+}
+if (!(ok1 && ok6 && okAll && ok7)) process.exitCode = 1;
