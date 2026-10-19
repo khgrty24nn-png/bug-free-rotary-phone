@@ -6,7 +6,7 @@ const Game = (function () {
   const C = Rules.C;
   let s = null, ev = [], raf = 0, last = 0, time = 0, paused = false, active = false;
   let mondo = 1, speed = 1, credited = 0;
-  let q = null, qCount = 0, recent = [], review = [], locked = false, waiting = false;
+  let q = null, qCount = 0, recent = [], recentTopics = [], review = [], locked = false, waiting = false;
   let timers = [];
   let strikeKind = null, shownHearts = 0, zepSeen = false;
   let onExit = null;
@@ -35,7 +35,7 @@ const Game = (function () {
   function start(m, resume, exitCb) {
     onExit = exitCb || onExit;
     mondo = m;
-    ev = []; timers = []; review = []; recent = []; qCount = 0; time = 0; paused = false; locked = false; waiting = false;
+    ev = []; timers = []; review = []; recent = []; recentTopics = []; qCount = 0; time = 0; paused = false; locked = false; waiting = false;
     const scr = $('#scr-game');
     scr.className = 'screen game ' + Rules.MAPS[m - 1].theme;
     MapView.setSkins(SAVE.equipped);
@@ -138,20 +138,27 @@ const Game = (function () {
         case 'pop':
           Snd.pop(e.boss);
           SAVE.totals.popped++;
-          if (e.boss) { SAVE.totals.bosses++; Snd.fanfare(); radio('Boss scoppiato! +' + e.bolts + ' bulloni!'); shake(); }
+          if (e.mega) { SAVE.totals.bosses++; SAVE.totals.megas++; Snd.victory(); radio('Hai battuto il Re dei Mostriciattoli! +' + e.bolts + ' bulloni!'); shake(); }
+          else if (e.boss) { SAVE.totals.bosses++; Snd.fanfare(); radio('Boss scoppiato! +' + e.bolts + ' bulloni!'); shake(); }
           else if (e.zep) radio('Zeppelin scoppiato! Escono i mostriciattoli!');
           break;
         case 'fire': Snd.shot(C.TOWERS[e.tower].kind); break;
         case 'chain': Snd.shot('chain'); break;
         case 'strike': Snd.shot(e.look === 'astronauti' ? 'ray' : 'sword'); break;
         case 'flame': if (e.n) Snd.flame(); break;
+        case 'megaPhase':
+          Snd.trumpet();
+          radio('Il Re chiama gli Zeppelin dalla grotta! Le torri sono pronte.');
+          break;
         case 'spawn':
-          if (e.zep && !zepSeen) { zepSeen = true; radio('Arriva uno Zeppelin! È lento ma robusto: dentro ci sono altri mostriciattoli.'); }
+          if (e.mega) radio('Ecco il Re dei Mostriciattoli! È lentissimo: rispondi e rinforza le torri.');
+          if (e.zep && !zepSeen && !e.megaKid) { zepSeen = true; radio('Arriva uno Zeppelin! È lento ma robusto: dentro ci sono altri mostriciattoli.'); }
           break;
         case 'splash': Snd.splash(); break;
         case 'leak':
           Snd.leak();
-          radio(e.boss ? 'Il boss è entrato nel castello! −' + e.cost + ' cuori' : e.zep ? 'Uno Zeppelin è entrato nel castello! −' + e.cost + ' cuori' : 'Un mostriciattolo è entrato nel castello!');
+          radio(e.mega ? 'Il Re è entrato nel castello: −' + e.cost + ' cuori. Niente paura, si continua!'
+            : e.boss ? 'Il boss è entrato nel castello! −' + e.cost + ' cuori' : e.zep ? 'Uno Zeppelin è entrato nel castello! −' + e.cost + ' cuori' : 'Un mostriciattolo è entrato nel castello!');
           renderHearts(true);
           break;
         case 'cleared':
@@ -180,10 +187,16 @@ const Game = (function () {
     chip.textContent = 'Ondata ' + e.wave + '/' + C.WAVES;
     chip.classList.toggle('boss', !!e.boss);
     // anteprima dei nemici in arrivo (pallini colorati)
-    const dots = s.queue.slice(0, 40).map(qe => `<i style="background:${qe.boss ? '#ff5fb0' : qe.zep ? '#7f9cc9' : ['#4cd964', '#3e9bff', '#ff4d4d', '#a55cff', '#ffc21a'][Rules.tierOf(qe.hp)]};${qe.boss ? 'width:22px;height:22px' : qe.zep ? 'width:24px;height:12px;border-radius:6px' : ''}"></i>`).join('');
+    const dots = s.queue.slice(0, 40).map(qe => `<i style="background:${qe.mega ? '#b06bff' : qe.boss ? '#ff5fb0' : qe.zep ? '#7f9cc9' : ['#4cd964', '#3e9bff', '#ff4d4d', '#a55cff', '#ffc21a'][Rules.tierOf(qe.hp)]};${qe.boss ? 'width:22px;height:22px' : qe.zep ? 'width:24px;height:12px;border-radius:6px' : ''}"></i>`).join('');
     const extra = s.waveRetries ? ' (+' + C.RETRY_BONUS * s.waveRetries + ' per la Riprova!)' : '';
-    banner(e.boss ? 'Arriva il BOSS!' : 'Ondata ' + e.wave + '!', 'Rispondi a ' + s.buildLeft + ' domande per preparare le torri' + extra, !!e.boss, 2.6, dots);
-    if (e.boss) Snd.fanfare(); else Snd.trumpet();
+    if (s.waveMega) {
+      // gran finale: banner grande e fanfara
+      banner('Arriva il Re dei Mostriciattoli!', 'Prepara le torri: rispondi a ' + s.buildLeft + ' domande' + extra, 'mega', 3.4, dots);
+      Snd.fanfare(); Snd.trumpet();
+    } else {
+      banner(e.boss ? 'Arriva il BOSS!' : 'Ondata ' + e.wave + '!', 'Rispondi a ' + s.buildLeft + ' domande per preparare le torri' + extra, !!e.boss, 2.6, dots);
+      if (e.boss) Snd.fanfare(); else Snd.trumpet();
+    }
     radio('Preparazione: ' + s.buildLeft + (s.buildLeft === 1 ? ' risposta giusta' : ' risposte giuste') + ', poi si parte!');
     SAVE.run = { mondo, snap: Rules.clone(s.snap) };
     persist();
@@ -250,7 +263,7 @@ const Game = (function () {
   function banner(t1, t2, boss, sec, dots) {
     const b = $('#banner');
     b.innerHTML = `<div class="b1">${esc(t1)}</div>` + (t2 ? `<div class="b2">${esc(t2)}</div>` : '') + (dots ? `<div class="dots">${dots}</div>` : '');
-    b.className = 'banner' + (boss ? ' boss' : '');
+    b.className = 'banner' + (boss ? ' boss' : '') + (boss === 'mega' ? ' mega' : '');
     b.hidden = false;
     void b.offsetWidth; b.classList.add('in');
     clearTimeout(bannerTimer);
@@ -285,11 +298,12 @@ const Game = (function () {
       q = Questions.reshuffle(review.shift().q, RAND);
       isReview = true;
     } else {
-      const ctx = { tables: SAVE.settings.tables, name: SAVE.name, recent };
-      if (mondo === 1 && RAND() < 0.25) { const f = weakFact(); if (f && f[1] >= 1 && f[1] <= 10) ctx.force = f; }
+      const ctx = { tables: SAVE.settings.tables, name: SAVE.name, recent, topics: recentTopics };
+      if ((mondo === 1 || mondo === 7) && RAND() < 0.25) { const f = weakFact(); if (f && f[1] >= 1 && f[1] <= 10) ctx.force = f; }
       q = Questions.make(mondo, RAND, ctx);
     }
     recent.push(q.key); if (recent.length > 8) recent.shift();
+    recentTopics.push(q.topic); if (recentTopics.length > 8) recentTopics.shift();
     renderQuestion(isReview);
   }
 
@@ -435,6 +449,8 @@ const Game = (function () {
       lose: () => { s.hearts = 1; s.phase = 'march'; s.enemies.forEach(e => { e.d = Rules.getMap(mondo).path.total - 1; }); if (!s.enemies.length) s.queue = [{ at: 0, hp: 999, boss: false }]; },
       win: () => { s.wave = C.WAVES; s.queue = []; s.enemies = []; s.phase = 'march'; },
       skipWave: () => { s.queue = []; s.enemies = []; },
+      // salta all'inizio dell'ondata w (con le torri attuali)
+      jumpWave: (w) => { MapView.clearDynamic(); s.enemies = []; s.queue = []; s.wave = w - 1; s.phase = 'cleared'; Rules.beginWave(s, ev); processEvents(); },
       live: () => MapView.liveCounts(),
       // mette un nemico in testa alla coda (es. { zep: true, hp: 30, kids: 5, kidHp: 2 })
       addEnemy: (q) => { s.queue.unshift(Object.assign({ at: 0, hp: 5, boss: false }, q)); },

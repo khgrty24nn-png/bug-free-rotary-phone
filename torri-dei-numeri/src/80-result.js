@@ -9,11 +9,11 @@ const Results = (function () {
     1: ['Medaglia di bronzo!', 'Ce l\'hai fatta! Il castello è salvo.']
   };
 
-  function confetti(card) {
+  function confetti(card, n) {
     if (REDUCED) return;
     const box = h('div', 'confetti');
     const cols = ['#ffd23f', '#ff8c1a', '#4cd964', '#3e9bff', '#ff4d6d', '#a55cff'];
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < (n || 46); i++) {
       const c = h('i');
       c.style.left = (Math.random() * 100).toFixed(1) + '%';
       c.style.background = cols[i % cols.length];
@@ -29,14 +29,16 @@ const Results = (function () {
   function win(s, mondo) {
     const medal = Rules.medalFor(s);
     const first = !SAVE.medals[mondo];
-    const bonus = (first ? C.BOLTS.winFirst : C.BOLTS.winReplay) + (medal === 3 ? C.BOLTS.gold : 0);
+    const finale = mondo === MONDI_N;
+    const bonus = (first ? (finale ? C.BOLTS.winFirstFinal : C.BOLTS.winFirst) : C.BOLTS.winReplay) + (medal === 3 ? C.BOLTS.gold : 0);
     addBolts(bonus);
     SAVE.medals[mondo] = Math.max(SAVE.medals[mondo] || 0, medal);
     let unlockedNew = false;
-    if (mondo < 6 && SAVE.unlocked < mondo + 1) { SAVE.unlocked = mondo + 1; unlockedNew = true; }
+    if (mondo < MONDI_N && SAVE.unlocked < mondo + 1) { SAVE.unlocked = mondo + 1; unlockedNew = true; }
     SAVE.run = null;
     persist();
     Snd.victory();
+    if (finale) { champion(s, bonus, first); return; }
     $('#win-medal').innerHTML = Art.medal(medal);
     $('#win-title').textContent = MEDAL_TXT[medal][0];
     $('#win-text').textContent = 'Mondo ' + mondo + ' completato! ' + MEDAL_TXT[medal][1];
@@ -44,14 +46,28 @@ const Results = (function () {
     const un = $('#win-unlock');
     if (unlockedNew) {
       un.hidden = false;
-      un.textContent = 'Nuovo mondo sbloccato: ' + Rules.MAPS[mondo].name + ' — ' + Questions.TOPICS[mondo] + '!';
-    } else if (mondo === 6 && first) {
-      un.hidden = false;
-      un.textContent = 'Hai vinto TUTTI i mondi! Sei il re delle torri!';
+      un.textContent = mondo + 1 === MONDI_N ? 'Si apre il gran finale: ' + Rules.MAPS[mondo].name + '!'
+        : 'Nuovo mondo sbloccato: ' + Rules.MAPS[mondo].name + ' — ' + Questions.TOPICS[mondo] + '!';
     } else un.hidden = true;
     const ov = $('#ov-win');
     ov.hidden = false;
     confetti(ov.querySelector('.card'));
+  }
+
+  // Mondo 7 vinto: la festa del Campione delle Torri, con le medaglie di tutti i mondi (solo a schermo)
+  function champion(s, bonus, first) {
+    Snd.fanfare();
+    $('#champ-cup').innerHTML = Art.ICONS.cup;
+    $('#champ-text').textContent = SAVE.name + ', hai battuto il Re dei Mostriciattoli e difeso tutti i castelli!' + (first ? ' Sei il Campione delle Torri!' : ' Ancora una volta!');
+    let html = '';
+    for (let m = 1; m <= MONDI_N; m++) html += `<div>${SAVE.medals[m] ? Art.medal(SAVE.medals[m]) : '<svg viewBox="0 0 40 48"><circle cx="20" cy="30" r="15" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="2.5" stroke-dasharray="4 4"/></svg>'}<span>${m}</span></div>`;
+    $('#champ-medals').innerHTML = html;
+    $('#champ-bolts').innerHTML = '+' + (s.boltsRun + bonus) + ' <span class="ico-bolt" style="width:30px;height:30px">' + Art.ICONS.bolt + '</span>';
+    const ov = $('#ov-champ');
+    ov.hidden = false;
+    const card = ov.querySelector('.card');
+    confetti(card, 90);
+    if (!REDUCED) setTimeout(() => { if (!ov.hidden) confetti(card, 90); }, 1800);
   }
 
   function over(s) {

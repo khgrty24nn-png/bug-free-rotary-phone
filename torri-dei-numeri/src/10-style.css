@@ -92,6 +92,14 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .mondo-card .lock { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; font: 400 14px var(--disp); color: #fff; text-shadow: 0 2px 4px #000; flex-direction: column; gap: 4px; }
 .mondo-card .lock svg { width: 40px; height: 40px; }
 .mondo-card.next { outline: 3px solid var(--yellow); animation: glow 1.6s infinite; }
+/* Mondo 7: il gran finale, tutta la riga e bordo d'oro */
+.mondo-card.finale { grid-column: 1 / -1; flex-direction: row; align-items: stretch; min-height: 0; background: linear-gradient(135deg, #3a2a00, #14366e 60%); box-shadow: 0 0 0 3px #ffd23f, 0 5px 0 #7a5200, 0 8px 22px rgba(255,210,63,.35); }
+.mondo-card.finale svg.thumb { width: 46%; flex: 0 0 46%; }
+.mondo-card.finale .info { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 10px 12px; }
+.mondo-card.finale .n { font-size: 17px; color: #ffe98a; }
+.mondo-card.finale .fin { font: 400 12px var(--disp); color: #fff; background: rgba(255,210,63,.25); border: 1px solid #ffd23f; border-radius: 8px; padding: 2px 6px; align-self: flex-start; }
+.mondo-card.finale .lock { right: auto; width: 46%; }
+.mondo-card.finale.next { outline-color: #fff3b0; }
 @keyframes glow { 50% { box-shadow: 0 5px 0 #071a3a, 0 0 24px rgba(255,210,63,.6); } }
 
 /* ============ setup ============ */
@@ -147,6 +155,7 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .banner .dots { display: flex; gap: 3px; justify-content: center; margin-top: 6px; flex-wrap: wrap; }
 .banner .dots i { width: 10px; height: 10px; border-radius: 50%; display: block; box-shadow: 0 1px 0 rgba(0,0,0,.4); }
 .banner.in { animation: bannerIn .55s cubic-bezier(.2,1.4,.4,1); }
+.banner.mega .b1 { font-size: 23px; white-space: normal; line-height: 1.1; color: #ffe98a; text-shadow: 0 3px 0 #7a1f9c, 0 0 3px #000, 0 6px 16px rgba(0,0,0,.6); }
 .banner.boss .b1 { color: #e7c6ff; text-shadow: 0 4px 0 #5a1f9c, 0 0 3px #000, 0 6px 16px rgba(0,0,0,.6); }
 @keyframes bannerIn { 0% { transform: translate(-150%, -50%) scale(.8); } 100% { transform: translate(-50%, -50%); } }
 
@@ -230,6 +239,12 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .medal-big { height: 120px; }
 .medal-big svg { height: 100%; }
 .win-bolts { font: 400 30px var(--disp); color: var(--yellow); }
+.champ .card { box-shadow: 0 0 0 4px #ffd23f, 0 20px 50px rgba(0,0,0,.5); background: linear-gradient(#24407a, #14366e); }
+.champ-cup svg { width: 96px; height: 96px; filter: drop-shadow(0 4px 10px rgba(255,210,63,.6)); }
+.champ h2 { font-size: 28px; }
+.champ-medals { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.champ-medals div { display: flex; flex-direction: column; align-items: center; font-size: 11px; color: var(--muted); font-weight: 700; }
+.champ-medals svg { width: 100%; max-width: 40px; height: 46px; }
 .unlock { background: rgba(255,210,63,.15); border: 2px dashed var(--yellow); border-radius: 14px; padding: 10px; font-weight: 800; color: #fff !important; }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; background: var(--ink); border: 2px solid var(--yellow); color: #fff; padding: 10px 16px; border-radius: 14px; font-weight: 700; max-width: 92vw; text-align: center; animation: pop .3s; }
@@ -308,6 +323,7 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .t-neve    { --ground: #e9f4ff; --ground2: #d4e8fb; --path: #9cc6e8; --path-edge: #6d9cc4; --path-line: rgba(255,255,255,.6); --stone: #8ea4bb; --stone-edge: #5f7690; --stone-in: #b3c6d8; }
 .t-spiaggia{ --ground: #ffe0a3; --ground2: #4cc3e0; --path: #f7f0d8; --path-edge: #d6c08e; --path-line: rgba(214,192,142,.6); --stone: #e8a87c; --stone-edge: #b9764c; --stone-in: #f6c7a3; }
 .t-spazio  { --ground: #1b1440; --ground2: #2a1f5c; --path: #6b5bb5; --path-edge: #3f3283; --path-line: rgba(255,255,255,.35); --stone: #5d6788; --stone-edge: #3a4262; --stone-in: #8590b5; }
+.t-nuvole  { --ground: #8fd3ff; --ground2: #e8f6ff; --path: #fff6fb; --path-edge: #ffffff; --path-line: rgba(255,255,255,.7); --stone: #eef4ff; --stone-edge: #9bb3d6; --stone-in: #ffffff; }
 .t-vulcano { --ground: #5a3b33; --ground2: #4a2e28; --path: #3a2724; --path-edge: #ff6a1f; --path-line: rgba(255,140,40,.35); --stone: #6e6a68; --stone-edge: #3d3a39; --stone-in: #8e8a88; }
 
 /* nemici: colore per HP attuale */
@@ -315,6 +331,7 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .tier-0 .e-body { fill: #4cd964; } .tier-1 .e-body { fill: #3e9bff; } .tier-2 .e-body { fill: #ff4d4d; }
 .tier-3 .e-body { fill: #a55cff; } .tier-4 .e-body { fill: #ffc21a; }
 .boss .e-body { fill: #ff5fb0; }
+.mega .e-body { fill: #a55cff; }
 .t-spazio .tier-0 .e-body { fill: #6bffb0; }
 
 /* ============ desktop: mappa e domande affiancate ============ */

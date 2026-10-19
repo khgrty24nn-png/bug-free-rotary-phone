@@ -141,6 +141,31 @@ const Art = (function () {
     return s + '</g>';
   }
 
+  // Il Re dei Mostriciattoli (Mega-Boss): palloncino viola con mantello rosso, corona grande e scettro.
+  // Disegnato a misura di un nemico normale (raggio 10): MapView lo ingrandisce molto.
+  function megaInner(skins) {
+    skins = skins || [];
+    const glasses = skins.indexOf('occhiali') >= 0;
+    let s = `<ellipse class="e-shadow" cx="0" cy="13" rx="11" ry="3.2" fill="rgba(0,0,0,.3)"/>` +
+      `<g class="e-wob">` +
+      `<path d="M-8 -1 Q-15 9 -12.5 15 Q0 18 12.5 15 Q15 9 8 -1Z" fill="#d0283c" stroke="#7a0f1e" stroke-width="1"/>` +
+      `<path d="M-12.5 15 Q0 18 12.5 15" stroke="#fff" stroke-width="2" fill="none" stroke-dasharray="1.2 1.6"/>` +
+      `<path class="e-body" d="M-2 9.6 L2 9.6 L0 12.5Z"/><circle class="e-body" r="10"/>` +
+      `<ellipse cx="-4" cy="-5" rx="3" ry="2" fill="rgba(255,255,255,.5)" transform="rotate(-30 -4 -5)"/>` +
+      `<path d="M-7 5.5 Q0 9 7 5.5" stroke="#ffd23f" stroke-width="1.6" fill="none"/>` +
+      `<g class="e-eyes"><circle cx="-3.6" cy="-1" r="3" fill="#fff"/><circle cx="3.6" cy="-1" r="3" fill="#fff"/>` +
+      `<g class="e-pup"><circle cx="-3.6" cy="-1" r="1.6" fill="#111"/><circle cx="3.6" cy="-1" r="1.6" fill="#111"/></g></g>` +
+      `<path d="M-6.8 -5.4 l4.2 1.4 M6.8 -5.4 l-4.2 1.4" stroke="#222" stroke-width="1.3" stroke-linecap="round"/>` +
+      `<path d="M-3 3.6 q3 2.2 6 0" stroke="#222" stroke-width="1.3" fill="none" stroke-linecap="round"/>` +
+      `<path d="M-9 -7.5 L-10 -17 L-5.5 -12 L-2.5 -19.5 L0 -13 L2.5 -19.5 L5.5 -12 L10 -17 L9 -7.5Z" fill="#ffd23f" stroke="#a36b00" stroke-width="1"/>` +
+      `<rect x="-9" y="-9.5" width="18" height="2.6" rx="1" fill="#ffb800" stroke="#a36b00" stroke-width=".6"/>` +
+      `<circle cx="0" cy="-11.5" r="1.6" fill="#ff4d6d"/><circle cx="-5" cy="-10.6" r="1" fill="#3e9bff"/><circle cx="5" cy="-10.6" r="1" fill="#4cd964"/>` +
+      `<circle cx="-10" cy="-17.6" r=".9" fill="#fff"/><circle cx="10" cy="-17.6" r=".9" fill="#fff"/><circle cx="-2.5" cy="-20" r=".9" fill="#fff"/><circle cx="2.5" cy="-20" r=".9" fill="#fff"/>` +
+      `<path d="M11.5 10 L14.5 -6" stroke="#a36b00" stroke-width="1.4" stroke-linecap="round"/><circle cx="14.8" cy="-7.4" r="2" fill="#ffd23f" stroke="#a36b00" stroke-width=".7"/>`;
+    if (glasses) s += `<g><rect x="-7.5" y="-4" width="6.5" height="4.5" rx="1.5" fill="#111"/><rect x="1" y="-4" width="6.5" height="4.5" rx="1.5" fill="#111"/><path d="M-1 -2h2" stroke="#111" stroke-width="1.2"/></g>`;
+    return s + '</g>';
+  }
+
   // Zeppelin: disegnato verso destra (+x), MapView lo ruota lungo il percorso
   function zepInner(skins) {
     skins = skins || [];
@@ -184,6 +209,12 @@ const Art = (function () {
         if (v < 0.75) return `<g ${t}><path d="M0 -4 L1 -1 L4 0 L1 1 L0 4 L-1 1 L-4 0 L-1 -1Z" fill="#ffe98a"/></g>`;
         if (v < 0.9) return `<g ${t}><circle r="9" fill="#ff8c5a"/><circle cx="-3" cy="-2" r="2" fill="#e0663a"/><ellipse rx="15" ry="3.5" fill="none" stroke="#ffd23f" stroke-width="2" transform="rotate(-20)"/></g>`;
         return `<g ${t}><circle r="6" fill="#3a2f78"/><circle cx="1" cy="1" r="2.5" fill="#2a1f5c"/></g>`;
+      case 't-nuvole':
+        // nuvolette, isole volanti, mongolfiere e stelline
+        if (v < 0.35) return `<g ${t}><circle cx="-7" cy="2" r="6" fill="#fff"/><circle cx="0" cy="-2" r="8" fill="#fff"/><circle cx="8" cy="2" r="6" fill="#fff"/><rect x="-13" y="2" width="27" height="6" rx="3" fill="#fff"/><ellipse cy="8" rx="13" ry="2" fill="rgba(80,140,200,.25)"/></g>`;
+        if (v < 0.65) return `<g ${t}><path d="M-12 0 L12 0 L4 13 L-1 17 L-5 11Z" fill="#a8774a" stroke="#6b4a2a" stroke-width="1"/><ellipse cy="0" rx="13" ry="4" fill="#5cb83d" stroke="#3d8a2a" stroke-width="1"/><rect x="2" y="-9" width="2" height="8" fill="#7a4a22"/><circle cx="3" cy="-10" r="4.5" fill="#2f8a2a"/><circle cx="-5" cy="-2" r="1.4" fill="#ff6b9a"/></g>`;
+        if (v < 0.9) return `<g ${t}><path d="M0 -16 C10 -16 11 -4 3 3 L-3 3 C-11 -4 -10 -16 0 -16Z" fill="#ff5a5a"/><path d="M0 -16 C4 -16 5 -4 1.5 3 L-1.5 3 C-5 -4 -4 -16 0 -16Z" fill="#ffd23f"/><path d="M-3 3 L-2.5 7 M3 3 L2.5 7" stroke="#6b4a2a" stroke-width=".8"/><rect x="-3" y="7" width="6" height="4" rx="1" fill="#a8692e" stroke="#6b4a2a" stroke-width=".8"/></g>`;
+        return `<g ${t}><path d="M0 -5 L1.3 -1.3 L5 0 L1.3 1.3 L0 5 L-1.3 1.3 L-5 0 L-1.3 -1.3Z" fill="#fff8b0"/></g>`;
       case 't-vulcano':
         if (v < 0.4) return `<g ${t}><path d="M-9 6 L-4 -5 L3 -6 L9 6Z" fill="#3d2a25" stroke="#2a1b17"/></g>`;
         if (v < 0.75) return `<g ${t}><ellipse rx="10" ry="5" fill="#ff6a1f" opacity=".85"/><ellipse rx="6" ry="2.6" fill="#ffd23f" opacity=".9"/></g>`;
@@ -193,11 +224,14 @@ const Art = (function () {
   }
 
   // castello da difendere (fine percorso) e grotta dei mostri (inizio)
-  function castle(x, y) {
+  // gold = castello d'oro del finale (Mondo 7), con le stelline
+  function castle(x, y, gold) {
+    const wall = gold ? '#ffd23f' : '#c9cfdb', edge = gold ? '#a36b00' : '#69718a';
     return `<g transform="translate(${x} ${y})"><ellipse cy="18" rx="26" ry="6" fill="rgba(0,0,0,.25)"/>` +
-      `<rect x="-22" y="-14" width="44" height="32" fill="#c9cfdb" stroke="#69718a" stroke-width="2"/>` +
-      `<path d="M-22 -14v-6h7v6h7v-6h6v6h4v-6h7v6h7v-6h6v6" fill="#c9cfdb" stroke="#69718a" stroke-width="2"/>` +
-      `<path d="M-8 18v-14a8 8 0 0 1 16 0v14z" fill="#5a3a20"/><line x1="0" y1="-20" x2="0" y2="-38" stroke="#5a3a20" stroke-width="2"/><path d="M0 -38 l14 4 -14 4z" fill="#ff8c1a"/></g>`;
+      `<rect x="-22" y="-14" width="44" height="32" fill="${wall}" stroke="${edge}" stroke-width="2"/>` +
+      `<path d="M-22 -14v-6h7v6h7v-6h6v6h4v-6h7v6h7v-6h6v6" fill="${wall}" stroke="${edge}" stroke-width="2"/>` +
+      (gold ? `<path d="M-15 -2h6M9 -2h6M-15 6h6M9 6h6" stroke="#fff3b0" stroke-width="2"/><circle cx="-12" cy="-26" r="1.6" fill="#fff"/><circle cx="16" cy="-14" r="1.2" fill="#fff"/>` : '') +
+      `<path d="M-8 18v-14a8 8 0 0 1 16 0v14z" fill="${gold ? '#7a3a9c' : '#5a3a20'}"/><line x1="0" y1="-20" x2="0" y2="-38" stroke="#5a3a20" stroke-width="2"/><path d="M0 -38 l14 4 -14 4z" fill="${gold ? '#ff5fb0' : '#ff8c1a'}"/></g>`;
   }
   function cave(x, y) {
     return `<g transform="translate(${x} ${y})"><ellipse rx="26" ry="22" fill="#4a4f5c"/><ellipse rx="18" ry="15" cy="3" fill="#15171d"/>` +
@@ -277,5 +311,5 @@ const Art = (function () {
       <text x="80" y="88" text-anchor="middle" font-family="Bungee, sans-serif" font-size="13" fill="#ffd23f">ih ih ih!</text></svg>`;
   }
 
-  return { ICONS, TESLA_ORB, FLAME_NOZZLE, UNIT_GUN, tower, towerIcon, unitInner, unitIcon, enemyInner, zepInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
+  return { ICONS, TESLA_ORB, FLAME_NOZZLE, UNIT_GUN, tower, towerIcon, unitInner, unitIcon, enemyInner, megaInner, zepInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
 })();

@@ -9,7 +9,8 @@ const UI = (function () {
     'Numeri fino a 9.999: ordinare, confrontare, migliaia e centinaia.',
     'Metà, terzi, quarti: numeratore, denominatore, frazione di un numero.',
     'Pizze, barrette e cioccolata: che frazione vedi?',
-    'Problemi con figurine, biglie, caramelle… e ragni!'
+    'Problemi con figurine, biglie, caramelle… e ragni!',
+    'Il gran finale: un po\' di tutto, dalle tabelline ai problemi. E alla fine arriva il Re dei Mostriciattoli!'
   ];
   const SHOP = [
     { id: 'catapulta', kind: 'tower', name: 'Catapulta', price: 60, desc: 'Lancia sassi che colpiscono tanti mostri insieme.' },
@@ -26,6 +27,7 @@ const UI = (function () {
     { id: 'occhiali', kind: 'skin', name: 'Mostri con occhiali', price: 30, desc: 'I mostriciattoli si mettono gli occhiali da sole.' },
     { id: 'cappellino', kind: 'skin', name: 'Mostri in festa', price: 30, desc: 'Cappellini da festa per tutti!' }
   ];
+  const MONDI = Array.from({ length: MONDI_N }, (_, i) => i + 1);
   const BADGES = [
     { id: 'b1', name: 'Primo boss', desc: 'Scoppia un boss', ok: () => SAVE.totals.bosses >= 1 },
     { id: 'b2', name: 'Cento pop', desc: 'Scoppia 100 mostri', ok: () => SAVE.totals.popped >= 100 },
@@ -33,8 +35,9 @@ const UI = (function () {
     { id: 'b4', name: 'Architetto', desc: 'Costruisci 50 torri', ok: () => SAVE.totals.built >= 50 },
     { id: 'b5', name: 'Cervellone', desc: '500 risposte giuste', ok: () => SAVE.totals.right >= 500 },
     { id: 'b6', name: 'Re delle tabelline', desc: 'Oro nel Mondo 1', ok: () => SAVE.medals[1] === 3 },
-    { id: 'b7', name: 'Giramondo', desc: 'Vinci tutti i 6 mondi', ok: () => [1, 2, 3, 4, 5, 6].every(m => SAVE.medals[m]) },
-    { id: 'b8', name: 'Tutto oro', desc: 'Oro in tutti i mondi', ok: () => [1, 2, 3, 4, 5, 6].every(m => SAVE.medals[m] === 3) }
+    { id: 'b7', name: 'Giramondo', desc: 'Vinci tutti i 7 mondi', ok: () => MONDI.every(m => SAVE.medals[m]) },
+    { id: 'b8', name: 'Tutto oro', desc: 'Oro in tutti i mondi', ok: () => MONDI.every(m => SAVE.medals[m] === 3) },
+    { id: 'b9', name: 'Re dei Mostriciattoli', desc: 'Batti il Re dei Mostriciattoli', ok: () => SAVE.totals.megas >= 1 }
   ];
 
   let setupMondo = 1;
@@ -62,13 +65,14 @@ const UI = (function () {
     const grid = $('#mondi-grid');
     grid.innerHTML = '';
     let nextSet = false;
-    for (let m = 1; m <= 6; m++) {
+    for (let m = 1; m <= MONDI_N; m++) {
       const locked = m > SAVE.unlocked;
-      const b = h('button', 'mondo-card' + (locked ? ' locked' : ''));
+      const finale = m === MONDI_N;
+      const b = h('button', 'mondo-card' + (finale ? ' finale' : '') + (locked ? ' locked' : ''));
       const isNext = !locked && !SAVE.medals[m] && !nextSet;
       if (isNext) { b.classList.add('next'); nextSet = true; }
       b.innerHTML = MapView.thumb(m) +
-        `<div class="info"><div class="n">Mondo ${m}</div><div class="t">${esc(Questions.TOPICS[m - 1])} · ${esc(Rules.MAPS[m - 1].name)}</div></div>` +
+        `<div class="info">${finale ? '<div class="fin">Gran finale</div>' : ''}<div class="n">Mondo ${m}</div><div class="t">${esc(Questions.TOPICS[m - 1])} · ${esc(Rules.MAPS[m - 1].name)}</div></div>` +
         (SAVE.medals[m] ? `<div class="medal">${Art.medal(SAVE.medals[m])}</div>` : '') +
         (locked ? `<div class="lock">${Art.ICONS.lock}<span>Vinci il mondo ${m - 1}</span></div>` : '');
       b.setAttribute('aria-label', 'Mondo ' + m + (locked ? ' (bloccato)' : ''));
@@ -88,8 +92,9 @@ const UI = (function () {
     if (!how) { how = h('div', 'how'); how.id = 'setup-how'; $('#setup-card').after(how); }
     how.hidden = SAVE.totals.waves >= 3;
     how.innerHTML = '<h3>Come si gioca</h3><ol><li><b>Rispondi</b> alle domande: niente fretta!</li><li>Ogni risposta giusta <b>costruisce o potenzia</b> una torre.</li><li>Le torri <b>sparano da sole</b> ai mostriciattoli.</li><li>Con 12 risposte giuste si carica il <b>SUPER</b>: toccalo!</li></ol>';
-    $('#setup-tables').hidden = m !== 1;
-    if (m === 1) renderTables();
+    // tabelline scelte da papà: nel Mondo 1 e nel finale (che ha anche le tabelline)
+    $('#setup-tables').hidden = m !== 1 && m !== MONDI_N;
+    if (!$('#setup-tables').hidden) renderTables();
     SAVE.team = teamFor(SAVE);
     renderTeam();
     showScreen('scr-setup');
@@ -250,14 +255,14 @@ const UI = (function () {
     const T = SAVE.totals;
     const stat = (n, l) => `<div class="big-stat"><b>${Questions.fmt(n)}</b><span>${l}</span></div>`;
     let html = '<h3>Medaglie</h3><div class="trofei-grid">';
-    for (let m = 1; m <= 6; m++) html += `<div class="trofeo">${SAVE.medals[m] ? Art.medal(SAVE.medals[m]) : '<svg viewBox="0 0 40 48"><circle cx="20" cy="30" r="15" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="2.5" stroke-dasharray="4 4"/></svg>'}<div class="nm">Mondo ${m}</div><div class="ds">${esc(Questions.TOPICS[m - 1])}</div></div>`;
+    for (let m = 1; m <= MONDI_N; m++) html += `<div class="trofeo">${SAVE.medals[m] ? Art.medal(SAVE.medals[m]) : '<svg viewBox="0 0 40 48"><circle cx="20" cy="30" r="15" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="2.5" stroke-dasharray="4 4"/></svg>'}<div class="nm">Mondo ${m}</div><div class="ds">${esc(Questions.TOPICS[m - 1])}</div></div>`;
     html += '</div><h3>Trofei speciali</h3><div class="trofei-grid">';
     BADGES.forEach(b => {
       const ok = b.ok();
       html += `<div class="trofeo" style="${ok ? '' : 'opacity:.4'}">${ok ? Art.ICONS.cup.replace('<svg', '<svg style="width:56px;height:56px"') : Art.ICONS.lock.replace('<svg', '<svg style="width:44px;height:44px;opacity:.6"')}<div class="nm">${esc(b.name)}</div><div class="ds">${esc(b.desc)}</div></div>`;
     });
     html += '</div><h3>I tuoi numeri</h3><div class="big-stats">' +
-      stat(T.popped, 'mostri scoppiati') + stat(T.bosses, 'boss scoppiati') + stat(T.waves, 'ondate superate') +
+      stat(T.popped, 'mostri scoppiati') + stat(T.bosses, 'boss scoppiati') + (T.megas ? stat(T.megas, 'Re battuti') : '') + stat(T.waves, 'ondate superate') +
       stat(T.right, 'risposte giuste') + stat(T.built, 'torri costruite') + '</div>';
     box.innerHTML = html;
     showScreen('scr-trofei');
@@ -316,7 +321,7 @@ const UI = (function () {
   function wire() {
     $('.js-play').addEventListener('click', () => { Snd.init(); Snd.click(); mondi(); });
     $('.js-continue').addEventListener('click', () => { Snd.init(); Snd.click(); if (SAVE.run) Game.start(SAVE.run.mondo, true, home); });
-    $$('.js-garage').forEach(b => b.addEventListener('click', () => { Snd.init(); Snd.click(); $('#ov-win').hidden = true; garage(); }));
+    $$('.js-garage').forEach(b => b.addEventListener('click', () => { Snd.init(); Snd.click(); $('#ov-win').hidden = true; $('#ov-champ').hidden = true; garage(); }));
     $('.js-trofei').addEventListener('click', () => { Snd.init(); Snd.click(); trofei(); });
     $('.js-papa').addEventListener('click', () => { Snd.init(); papa(); });
     $$('.js-sound').forEach(b => b.addEventListener('click', toggleSound));
@@ -326,7 +331,7 @@ const UI = (function () {
     $('.js-all').addEventListener('click', () => { SAVE.settings.tables = ALL_TABLES.slice(); persist(); renderTables(); });
     $('.js-hard').addEventListener('click', () => { SAVE.settings.tables = [6, 7, 8, 9]; persist(); renderTables(); });
     $('.js-go').addEventListener('click', () => { Snd.init(); Snd.click(); SAVE.team = teamFor(SAVE); SAVE.run = null; persist(); Game.start(setupMondo, false, home); });
-    $('.js-next').addEventListener('click', () => { $('#ov-win').hidden = true; mondi(); });
+    $$('.js-next').forEach(b => b.addEventListener('click', () => { $('#ov-win').hidden = true; $('#ov-champ').hidden = true; mondi(); }));
   }
 
   return { home, mondi, setup, garage, trofei, papa, wire, SHOP };

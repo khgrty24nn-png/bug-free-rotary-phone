@@ -80,7 +80,8 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
   await tick(page, 200);
   await shot(page, `${tag}-02-mondi`);
   check(await noHScroll(page), 'mondi senza scroll orizzontale');
-  check(await page.locator('.mondo-card.locked').count() === 5, '5 mondi bloccati all\'inizio');
+  check(await page.locator('.mondo-card.locked').count() === 6, '6 mondi bloccati all\'inizio');
+  check(await page.locator('.mondo-card.finale').count() === 1, 'il Mondo 7 è la carta del gran finale');
 
   await page.click('.mondo-card >> nth=0');
   await tick(page, 200);
@@ -196,8 +197,13 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
     await page.click('#scr-papa .js-back');
 
     // tutti i mondi: domanda e mappa a 400 px
-    await page.evaluate(() => { const s = window.__tdn.save(); s.unlocked = 6; s.owned = ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla']; s.team = ['catapulta', 'mago', 'fiamma', 'tesla']; });
-    for (let m = 1; m <= 6; m++) {
+    await page.evaluate(() => { const s = window.__tdn.save(); s.unlocked = 7; s.owned = ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla']; s.team = ['catapulta', 'mago', 'fiamma', 'tesla']; });
+    await page.evaluate(() => window.__tdn.ui.mondi());
+    await page.waitForFunction(() => document.getElementById('toast').hidden, null, { timeout: 4000 }).catch(() => {});
+    await page.locator('.mondo-card.finale').scrollIntoViewIfNeeded();
+    await shot(page, `${tag}-mondi-finale`);
+    check(await noHScroll(page), 'mondi con il finale senza scroll orizzontale');
+    for (let m = 1; m <= 7; m++) {
       await page.evaluate(m => window.__tdn.ui.setup(m), m);
       await page.click('.js-go');
       await tick(page, 300);
@@ -220,12 +226,12 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
     // continua la partita salvata
     await page.click('.js-continue');
     await tick(page, 400);
-    check(await page.evaluate(() => window.__tdn.state().mondo === 6 && window.__tdn.state().phase === 'build'), 'Continua riprende il mondo salvato');
+    check(await page.evaluate(() => window.__tdn.state().mondo === 7 && window.__tdn.state().phase === 'build'), 'Continua riprende il mondo salvato');
     // ricarica pagina: tutto salvato
     await page.reload();
     await page.waitForFunction(() => !!window.__tdn);
     const sv2 = await page.evaluate(() => window.__tdn.save());
-    check(sv2.unlocked === 6 && sv2.owned.length === 5 && sv2.team.length === 4 && sv2.skins.indexOf('occhiali') >= 0 && sv2.stats.tabelline && sv2.stats.tabelline.ok > 0, 'salvataggio persiste dopo ricarica');
+    check(sv2.unlocked === 7 && sv2.owned.length === 5 && sv2.team.length === 4 && sv2.skins.indexOf('occhiali') >= 0 && sv2.stats.tabelline && sv2.stats.tabelline.ok > 0, 'salvataggio persiste dopo ricarica');
   }
   await ctx.close();
 }
@@ -369,6 +375,70 @@ console.log('\n== Caserma');
   await ctx.close();
 }
 
+// ---- Mondo 7: domande miste, il Re dei Mostriciattoli, il Campione delle Torri ----
+for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
+  console.log(`\n== Mondo 7 ${tag}`);
+  const seed = JSON.stringify({ v: 4, name: 'Filippo', unlocked: 7, medals: { 1: 3, 2: 2, 3: 2, 4: 1, 5: 2, 6: 1 }, owned: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla', 'caserma'], team: ['cannone', 'fiamma', 'tesla', 'caserma'], caserma: 'cavalieri', totals: { waves: 30 } });
+  const { page, ctx } = await newPage(W, H, { seed });
+  await page.evaluate(() => window.__tdn.ui.setup(7));
+  await tick(page, 150);
+  check(!(await page.locator('#setup-tables').isHidden()), 'mondo 7: si scelgono le tabelline');
+  await page.click('.js-go');
+  await tick(page, 400);
+  // domande di tanti argomenti, mai due uguali di fila
+  const topics = [];
+  for (let i = 0; i < 14; i++) {
+    topics.push(await page.evaluate(() => window.__tdn.question().topic));
+    await page.evaluate(() => window.__tdn.answerRight()); await tick(page, 520);
+  }
+  check(new Set(topics).size >= 4 && topics.every((t, i) => !i || t !== topics[i - 1]), 'mondo 7: argomenti misti senza ripetizioni di fila (' + topics.join(',') + ')');
+  const st = await page.evaluate(() => window.__tdn.save().stats);
+  check(Object.keys(st).length >= 4, 'statistiche per argomento: ' + Object.keys(st).join(','));
+  // ondata 10: il Re
+  await page.evaluate(() => window.__tdn.jumpWave(10));
+  await tick(page, 300);
+  const bannerTxt = await page.evaluate(() => document.getElementById('banner').textContent);
+  check(/Re dei Mostriciattoli/.test(bannerTxt) && await page.evaluate(() => document.getElementById('banner').classList.contains('mega')), 'banner del Re prima dell\'ondata 10');
+  if (tag === 'phone') await shot(page, 'phone-megaboss-arriva');
+  check(await noHScroll(page), 'banner del Re senza scroll orizzontale');
+  await answerUntil(page, () => window.__tdn.state().phase === 'march', 12);
+  let up = false;
+  for (let i = 0; i < 200 && !up; i++) {
+    await tick(page, 150);
+    up = await page.evaluate(() => { const m = window.__tdn.state().enemies.find(e => e.mega); return !!m && m.x > 30 && m.y > 30 && window.__tdn.live().megaBar; });
+  }
+  check(up, 'il Re è in campo con la barra della vita');
+  await tick(page, 300);
+  await shot(page, `${tag}-megaboss`);
+  check(await answersClear(page), 'risposte libere con il Re in campo');
+  const barTxt = await page.evaluate(() => { const b = document.querySelector('#map .mega-bar text'); return b ? b.textContent : ''; });
+  check(barTxt === 'Il Re dei Mostriciattoli', 'nome del Re sulla barra');
+  // prima fase: sotto il 66% chiama gli Zeppelin (una volta)
+  await page.evaluate(() => { const m = window.__tdn.state().enemies.find(e => e.mega); m.hp = Math.floor(m.maxHp * 0.67); });
+  let phased = false;
+  for (let i = 0; i < 150 && !phased; i++) { await tick(page, 60); phased = (await page.evaluate(() => window.__tdn.seen().megaPhase || 0)) >= 1; }
+  check(phased, 'il Re chiama gli Zeppelin sotto il 66%');
+  check(await page.evaluate(() => window.__tdn.state().enemies.filter(e => e.zep).length >= 1), 'Zeppelin del Re in campo');
+  if (tag === 'phone') { await tick(page, 250); await shot(page, 'phone-megaboss-fase'); }
+  // vittoria forzata → Campione delle Torri
+  await page.evaluate(() => window.__tdn.win());
+  await tick(page, 2400);
+  check(!(await page.locator('#ov-champ').isHidden()) && await page.locator('#ov-win').isHidden(), 'schermata del Campione delle Torri');
+  const ch = await page.evaluate(() => ({ t: document.getElementById('champ-text').textContent, n: document.querySelectorAll('#champ-medals > div').length, m7: !!window.__tdn.save().medals[7], b: window.__tdn.save().bolts }));
+  check(/Filippo/.test(ch.t) && ch.n === 7 && ch.m7, 'campione: nome, 7 medaglie, medaglia del Mondo 7 salvata');
+  check(ch.b >= 80, 'bonus grande per il primo finale: ' + ch.b);
+  check(await noHScroll(page), 'campione senza scroll orizzontale');
+  await shot(page, `${tag}-campione`);
+  await page.click('#ov-champ .js-next');
+  await tick(page, 200);
+  check(await page.locator('#ov-champ').isHidden() && !(await page.locator('#scr-mondi').isHidden()), 'dal campione si torna ai mondi');
+  await page.evaluate(() => window.__tdn.ui.trofei());
+  await tick(page, 150);
+  check(await page.locator('#trofei .trofeo').count() === 7 + 9, 'trofei: 7 medaglie e 9 trofei speciali');
+  if (tag === 'phone') await shot(page, 'phone-trofei-7');
+  await ctx.close();
+}
+
 // ---- localStorage disabilitato: il gioco funziona lo stesso ----
 console.log('\n== localStorage disabilitato');
 {
@@ -385,14 +455,16 @@ console.log('\n== localStorage disabilitato');
 // ---- migrazioni / salvataggi strani ----
 console.log('\n== migrazioni');
 const scenarios = [
-  ['JSON rovinato', '{non è json', s => s.bolts === 0 && s.unlocked === 1 && s.v === 3 && Array.isArray(s.team) && !s.team.length && s.caserma === 'cavalieri'],
-  ['save v1.1 senza aspetto della Caserma', JSON.stringify({ v: 2, bolts: 12, owned: ['cannone', 'caserma'], team: ['caserma'] }), s => s.v === 3 && s.caserma === 'cavalieri' && s.owned.join() === 'cannone,caserma' && s.team.join() === 'caserma' && s.bolts === 12],
+  ['JSON rovinato', '{non è json', s => s.bolts === 0 && s.unlocked === 1 && s.v === 4 && Array.isArray(s.team) && !s.team.length && s.caserma === 'cavalieri'],
+  ['save v1.1 senza aspetto della Caserma', JSON.stringify({ v: 2, bolts: 12, owned: ['cannone', 'caserma'], team: ['caserma'] }), s => s.v === 4 && s.caserma === 'cavalieri' && s.owned.join() === 'cannone,caserma' && s.team.join() === 'caserma' && s.bolts === 12],
+  ['save v1.2 con 6 mondi', JSON.stringify({ v: 3, bolts: 300, unlocked: 6, medals: { 5: 3, 6: 2 }, owned: ['cannone', 'caserma'], caserma: 'astronauti', totals: { popped: 900, bosses: 9 } }), s => s.v === 4 && s.unlocked === 6 && s.medals[6] === 2 && !s.medals[7] && s.totals.megas === 0 && s.totals.popped === 900 && s.caserma === 'astronauti'],
+  ['finale salvato', JSON.stringify({ v: 4, unlocked: 7, medals: { 7: 3, 8: 2 }, totals: { megas: 2 }, run: { mondo: 7, snap: { wave: 9, hearts: 8, maxHearts: 10, towers: [], energy: 0, superMeter: 0, surplus: 0, nextType: 'cannone', owned: ['cannone'] } } }), s => s.unlocked === 7 && s.medals[7] === 3 && !s.medals[8] && s.totals.megas === 2 && s.run && s.run.mondo === 7],
   ['aspetto della Caserma salvato', JSON.stringify({ v: 3, owned: ['cannone', 'caserma'], caserma: 'astronauti' }), s => s.caserma === 'astronauti'],
   ['aspetto della Caserma sconosciuto', JSON.stringify({ v: 3, owned: ['cannone', 'caserma'], caserma: 'pirati' }), s => s.caserma === 'cavalieri'],
-  ['save v1.0 senza squadra', JSON.stringify({ v: 1, bolts: 7, owned: ['cannone', 'catapulta', 'mago'], unlocked: 3, run: { mondo: 2, snap: { wave: 3, hearts: 9, maxHearts: 10, towers: [{ spot: 0, type: 'catapulta', level: 2 }], energy: 0, superMeter: 3, surplus: 0, nextType: 'mago', owned: ['cannone', 'catapulta', 'mago'] } } }), s => s.v === 3 && s.team.length === 0 && s.owned.length === 3 && s.bolts === 7 && s.run && s.run.mondo === 2],
+  ['save v1.0 senza squadra', JSON.stringify({ v: 1, bolts: 7, owned: ['cannone', 'catapulta', 'mago'], unlocked: 3, run: { mondo: 2, snap: { wave: 3, hearts: 9, maxHearts: 10, towers: [{ spot: 0, type: 'catapulta', level: 2 }], energy: 0, superMeter: 3, surplus: 0, nextType: 'mago', owned: ['cannone', 'catapulta', 'mago'] } } }), s => s.v === 4 && s.team.length === 0 && s.owned.length === 3 && s.bolts === 7 && s.run && s.run.mondo === 2],
   ['squadra con torre non comprata', JSON.stringify({ v: 2, owned: ['cannone', 'mago'], team: ['tesla', 'mago', 'mago', 'laser'] }), s => s.team.join() === 'mago'],
   ['salvataggio senza versione e parziale', JSON.stringify({ bolts: 42, name: 'Pippo' }), s => s.bolts === 42 && s.name === 'Pippo' && s.owned[0] === 'cannone' && s.settings.tables.length === 9],
-  ['tipi sbagliati', JSON.stringify({ v: 1, bolts: 'tanti', unlocked: 99, owned: ['laser', 'mago'], settings: { tables: [1, 7, 'x'] }, medals: { 1: 5, 2: 2 } }), s => s.bolts === 0 && s.unlocked === 6 && s.owned.join() === 'cannone,mago' && s.settings.tables.join() === '7' && !s.medals[1] && s.medals[2] === 2],
+  ['tipi sbagliati', JSON.stringify({ v: 1, bolts: 'tanti', unlocked: 99, owned: ['laser', 'mago'], settings: { tables: [1, 7, 'x'] }, medals: { 1: 5, 2: 2 } }), s => s.bolts === 0 && s.unlocked === 7 && s.owned.join() === 'cannone,mago' && s.settings.tables.join() === '7' && !s.medals[1] && s.medals[2] === 2],
   ['partita salvata di un mondo bloccato', JSON.stringify({ v: 1, unlocked: 1, run: { mondo: 4, snap: { towers: [] } } }), s => s.run === null],
   ['stile attivo non comprato', JSON.stringify({ v: 1, skins: ['occhiali'], equipped: ['occhiali', 'cannone-oro'] }), s => s.equipped.join() === 'occhiali']
 ];

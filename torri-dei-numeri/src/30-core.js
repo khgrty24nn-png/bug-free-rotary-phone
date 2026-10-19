@@ -36,7 +36,8 @@ function toast(msg) {
 
 /* ---------------- salvataggio ---------------- */
 const SAVE_KEY = 'torri-dei-numeri-v1';
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
+const MONDI_N = 7;            // mondi in tutto (il 7 è il gran finale)
 const ALL_TABLES = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 const DEFAULT_SAVE = {
   v: SAVE_VERSION,
@@ -52,7 +53,7 @@ const DEFAULT_SAVE = {
   medals: {},                  // { "1": 3 } miglior medaglia per mondo (1 bronzo, 2 argento, 3 oro)
   stats: {},                   // { topic: { ok, ko } } per papà
   facts: {},                   // { "7x8": { ok, ko } } tabelline
-  totals: { popped: 0, bosses: 0, right: 0, answers: 0, waves: 0, built: 0 },
+  totals: { popped: 0, bosses: 0, megas: 0, right: 0, answers: 0, waves: 0, built: 0 },
   settings: { tables: ALL_TABLES.slice(), sound: true, fast: false },
   run: null                    // partita in corso { mondo, snap, bolts }
 };
@@ -78,8 +79,8 @@ function migrate(raw) {
   if (Array.isArray(raw.skins)) s.skins = raw.skins.filter(x => typeof x === 'string');
   if (Array.isArray(raw.equipped)) s.equipped = raw.equipped.filter(x => s.skins.indexOf(x) >= 0);
   if (Array.isArray(raw.perks)) s.perks = raw.perks.filter(x => typeof x === 'string');
-  if (Number.isFinite(+raw.unlocked)) s.unlocked = clamp(Math.floor(+raw.unlocked), 1, 6);
-  if (raw.medals && typeof raw.medals === 'object') for (const k in raw.medals) { const v = +raw.medals[k]; if (v >= 1 && v <= 3 && +k >= 1 && +k <= 6) s.medals[k] = v; }
+  if (Number.isFinite(+raw.unlocked)) s.unlocked = clamp(Math.floor(+raw.unlocked), 1, MONDI_N);
+  if (raw.medals && typeof raw.medals === 'object') for (const k in raw.medals) { const v = +raw.medals[k]; if (v >= 1 && v <= 3 && +k >= 1 && +k <= MONDI_N) s.medals[k] = v; }
   if (raw.stats && typeof raw.stats === 'object') for (const k in raw.stats) { const o = raw.stats[k]; if (o && Number.isFinite(o.ok) && Number.isFinite(o.ko)) s.stats[k] = { ok: o.ok, ko: o.ko }; }
   if (raw.facts && typeof raw.facts === 'object') for (const k in raw.facts) { const o = raw.facts[k]; if (o && Number.isFinite(o.ok) && Number.isFinite(o.ko)) s.facts[k] = { ok: o.ok, ko: o.ko }; }
   if (raw.totals && typeof raw.totals === 'object') for (const k in s.totals) if (Number.isFinite(+raw.totals[k])) s.totals[k] = +raw.totals[k];
@@ -97,6 +98,8 @@ function migrate(raw) {
     // fino alla v1.1 non c'era la Caserma: i soldatini partono come cavalieri
     s.caserma = 'cavalieri';
   } else if (typeof raw.caserma === 'string' && Rules.C.LOOKS[raw.caserma]) s.caserma = raw.caserma;
+  // v1.3: i mondi diventano 7 (sblocchi e medaglie fino a MONDI_N, qui sopra) e c'è il contatore totals.megas,
+  // che per i salvataggi vecchi parte da 0. Niente da convertire: chi aveva vinto il Mondo 6 deve ancora sbloccare il 7.
   if (raw.run && typeof raw.run === 'object' && raw.run.snap && Array.isArray(raw.run.snap.towers) && +raw.run.mondo >= 1 && +raw.run.mondo <= s.unlocked) s.run = raw.run;
   s.v = SAVE_VERSION;
   return s;

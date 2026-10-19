@@ -16,7 +16,7 @@ const MapView = (function () {
   const parts = []; const freeShards = []; const freeFlames = []; let flameCount = 0;
   const kidFrom = new Map();          // id figlio di Zeppelin → punto da cui "cade fuori"
   const tweens = [];
-  let castleNode = null, bossBar = null;
+  let castleNode = null, bossBar = null, megaBar = null;
   let skins = [];
   let lastMarker = '';
   const TIER_COL = ['#4cd964', '#3e9bff', '#ff4d4d', '#a55cff', '#ffc21a'];
@@ -47,7 +47,7 @@ const MapView = (function () {
     freeArcs.length = 0; freeBeams.length = 0; strikeCount = 0;
     parts.length = 0; freeShards.length = 0; freeFlames.length = 0; flameCount = 0; tweens.length = 0;
     kidFrom.clear();
-    bossBar = null;
+    bossBar = null; megaBar = null;
     const R = seeded(1234 + m * 99);
     // terreno
     svgEl('rect', { class: 'ground', x: 0, y: 0, width: 400, height: 300 }, svg);
@@ -61,6 +61,11 @@ const MapView = (function () {
     const d = pathD(mp.def.path);
     svgEl('path', { d, class: 'path-edge', fill: 'none', 'stroke-width': C.PATH_W + 8, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
     svgEl('path', { d, class: 'path-fill', fill: 'none', 'stroke-width': C.PATH_W, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+    if (theme === 't-nuvole') {
+      // strada arcobaleno: strisce concentriche sopra il bordo bianco
+      ['#ff6b6b', '#ffa94d', '#ffe066', '#69db7c', '#4dabf7', '#b197fc'].forEach((c, i) =>
+        svgEl('path', { d, fill: 'none', stroke: c, 'stroke-width': C.PATH_W - 6 - i * 5.6, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', opacity: 0.9 }, svg));
+    }
     svgEl('path', { d, class: 'path-line', fill: 'none', 'stroke-width': 2, 'stroke-dasharray': '8 10' }, svg);
     // decorazioni (lontane da percorso e piazzole)
     const decoG = svgEl('g', {}, svg);
@@ -102,7 +107,7 @@ const MapView = (function () {
     L.enemies = svgEl('g', {}, svg);
     L.units = svgEl('g', {}, svg);
     castleNode = svgEl('g', {}, svg);
-    castleNode.innerHTML = Art.castle(0, 0);
+    castleNode.innerHTML = Art.castle(0, 0, theme === 't-nuvole');
     castleNode._x = clamp(end.x, 26, 374); castleNode._y = clamp(end.y, 34, 278);
     castleNode.setAttribute('transform', `translate(${castleNode._x} ${castleNode._y})`);
     L.proj = svgEl('g', {}, svg);
@@ -263,7 +268,7 @@ const MapView = (function () {
   }
 
   /* ---------- nemici ---------- */
-  function getEnemyNode(boss, zep) {
+  function getEnemyNode(boss, zep, mega) {
     let g = boss || zep ? null : freeEnemies.pop();
     if (!g) {
       g = svgEl('g', {}, L.enemies);
@@ -277,11 +282,11 @@ const MapView = (function () {
       g._barF = svgEl('rect', { x: -14, y: 1, width: 28, height: 3, rx: 1.5, fill: '#7dff9a' }, g._bar);
       g._wob = null; g._pup = null;
     } else {
-      g.innerHTML = Art.enemyInner(boss, skins);
+      g.innerHTML = mega ? Art.megaInner(skins) : Art.enemyInner(boss, skins);
       g._wob = g.querySelector('.e-wob');
       g._pup = g.querySelector('.e-pup');
     }
-    g._tier = -1; g._boss = boss; g._zep = zep; g._hit = 0; g._burn = 0; g._cls = ''; g._from = null;
+    g._tier = -1; g._boss = boss; g._zep = zep; g._mega = mega; g._hit = 0; g._burn = 0; g._cls = ''; g._from = null;
     g.style.display = '';
     return g;
   }
@@ -290,6 +295,7 @@ const MapView = (function () {
     if (!g) return;
     enemyNodes.delete(id);
     if (g._zep) { g.remove(); return; }
+    if (g._mega) { g.remove(); if (megaBar) { megaBar.remove(); megaBar = null; } return; }
     if (g._boss) { g.remove(); if (bossBar) { bossBar.remove(); bossBar = null; } return; }
     g.style.display = 'none';
     freeEnemies.push(g);
@@ -302,11 +308,11 @@ const MapView = (function () {
       alive.add(e.id);
       let g = enemyNodes.get(e.id);
       if (!g) {
-        g = getEnemyNode(e.boss, !!e.zep); enemyNodes.set(e.id, g);
+        g = getEnemyNode(e.boss, !!e.zep, !!e.mega); enemyNodes.set(e.id, g);
         const f = kidFrom.get(e.id);
         if (f) { kidFrom.delete(e.id); if (!REDUCED) { g._from = f; g._born = time; } }
       }
-      const k = e.boss ? 2.6 : 1;
+      const k = e.mega ? 3.4 : e.boss ? 2.6 : 1;
       let x = e.x, y = e.y, extra = '';
       if (g._from) {
         // figlio di Zeppelin: rotola fuori dal pallone verso il suo posto sul percorso
@@ -321,7 +327,7 @@ const MapView = (function () {
       g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k})${extra}`);
       const tier = e.boss ? 9 : Rules.tierOf(e.hp);
       const hit = g._hit > time;
-      const cls = (e.boss ? 'boss' : e.zep ? 'zep' : 'tier-' + tier) + (hit ? ' hit' : '') + (g._burn > time ? ' burn' : '');
+      const cls = (e.mega ? 'boss mega' : e.boss ? 'boss' : e.zep ? 'zep' : 'tier-' + tier) + (hit ? ' hit' : '') + (g._burn > time ? ' burn' : '');
       if (g._cls !== cls) { g.setAttribute('class', cls); g._cls = cls; }
       if (e.zep) {
         // segue la direzione del percorso; verso sinistra si specchia per non finire a testa in giù
@@ -338,7 +344,19 @@ const MapView = (function () {
         g._wob.setAttribute('transform', `scale(${(1 + w).toFixed(3)} ${(1 - w).toFixed(3)})`);
       }
       g._pup.setAttribute('transform', `translate(${(Math.cos(e.ang) * 1.2).toFixed(2)} ${(Math.sin(e.ang) * 1.2).toFixed(2)})`);
-      if (e.boss) {
+      if (e.mega) {
+        // barra della vita in alto sulla mappa, con il nome e le due soglie delle fasi
+        if (!megaBar) {
+          // sottile e un po' trasparente: il Re passa proprio lì sotto all'inizio del percorso
+          megaBar = svgEl('g', { class: 'mega-bar', opacity: 0.92 }, L.top);
+          svgEl('rect', { x: 70, y: 3, width: 260, height: 15, rx: 7.5, fill: 'rgba(20,10,40,.75)', stroke: '#ffd23f', 'stroke-width': 1.2 }, megaBar);
+          megaBar._f = svgEl('rect', { x: 72.5, y: 5.5, width: 255, height: 10, rx: 5, fill: '#b06bff' }, megaBar);
+          C.MEGA_PHASES.forEach(f => svgEl('line', { x1: 72.5 + 255 * f, x2: 72.5 + 255 * f, y1: 5, y2: 16, stroke: '#ffd23f', 'stroke-width': 1.2 }, megaBar));
+          const t = svgEl('text', { x: 200, y: 13.8, 'text-anchor': 'middle', fill: '#fff', 'font-size': 8.5 }, megaBar);
+          t.textContent = 'Il Re dei Mostriciattoli';
+        }
+        megaBar._f.setAttribute('width', Math.max(0, 255 * e.hp / e.maxHp).toFixed(1));
+      } else if (e.boss) {
         if (!bossBar) {
           bossBar = svgEl('g', {}, L.top);
           svgEl('rect', { x: -26, y: 0, width: 52, height: 7, rx: 3.5, fill: 'rgba(0,0,0,.55)' }, bossBar);
@@ -434,6 +452,15 @@ const MapView = (function () {
     const n = svgEl('circle', { cx: x, cy: y, r, fill: color, opacity: 0.7 }, L.fx);
     tween(dur, u => { n.setAttribute('r', (r * (rise ? 1 - u * 0.8 : 1 + u * 0.9)).toFixed(1)); n.setAttribute('cy', (y - (rise ? u * 18 : 0)).toFixed(1)); n.setAttribute('opacity', (0.7 * (1 - u)).toFixed(2)); }, () => n.remove());
   }
+  // palloncino di festa che vola via in alto (solo effetto, non è un nemico)
+  function balloonUp(x, y, color, dur) {
+    const g = svgEl('g', {}, L.top);
+    svgEl('path', { d: 'M0 7 q2 4 0 8', stroke: 'rgba(255,255,255,.7)', 'stroke-width': 1, fill: 'none' }, g);
+    svgEl('ellipse', { rx: 6, ry: 7.5, fill: color, stroke: 'rgba(0,0,0,.3)', 'stroke-width': 1 }, g);
+    svgEl('ellipse', { cx: -2, cy: -3, rx: 1.8, ry: 1.2, fill: 'rgba(255,255,255,.6)' }, g);
+    const drift = (Math.random() - 0.5) * 40;
+    tween(dur, u => g.setAttribute('transform', `translate(${(x + drift * u + Math.sin(u * 9) * 4).toFixed(1)} ${(y - u * (y + 30)).toFixed(1)})`), () => g.remove());
+  }
   function floatText(x, y, txt, color, size) {
     const n = svgEl('text', { x, y, 'text-anchor': 'middle', fill: color || '#ffd23f', 'font-size': size || 13 }, L.top);
     n.textContent = txt;
@@ -497,6 +524,14 @@ const MapView = (function () {
   function fx(ev, s, time) {
     switch (ev.type) {
       case 'spawn': if (ev.kid) kidFrom.set(ev.id, { x: ev.fromX, y: ev.fromY }); break;
+      case 'megaPhase': {
+        // il Re chiama gli Zeppelin: anello d'oro attorno a lui e alla grotta
+        ring(ev.x, ev.y, 20, 80, '#ffd23f', 0.7, 5);
+        const st = edgePoint(false);
+        ring(st.x, st.y, 6, 40, '#b06bff', 0.6, 4);
+        floatText(200, 50, 'Il Re chiama gli Zeppelin!', '#ffe98a', 15);
+        break;
+      }
       case 'strike': strike(ev, time); break;
       case 'unitOut': if (!REDUCED) { const sp = mp.spots[ev.spot]; ring(sp.x, sp.y + C.UNIT_DOOR, 2, 10, '#e8dcc0', 0.3, 2); } break;
       case 'chain': {
@@ -522,6 +557,15 @@ const MapView = (function () {
           ghost(ev.x, ev.y, 22, '#9fb6dd', 0.35, false);
           floatText(ev.x, ev.y - 14, 'POP!', '#fff', 22);
           if (!REDUCED) for (let i = 0; i < 26; i++) shard(ev.x, ev.y, ['#7f9cc9', '#ffd23f', '#ff5a5a', '#fff'][i % 4], 130, 0.9);
+          break;
+        }
+        if (ev.mega) {
+          // il Re scoppia in una pioggia di palloncini e coriandoli
+          ring(ev.x, ev.y, 14, 140, '#ffd23f', 0.9, 6);
+          floatText(200, 120, 'IL RE È SCOPPIATO!', '#fff', 22);
+          if (REDUCED) { ghost(ev.x, ev.y, 34, '#b06bff', 0.4, false); break; }
+          for (let i = 0; i < 70; i++) shard(ev.x, ev.y, ['#ffd23f', '#ff5fb0', '#3e9bff', '#4cd964', '#b06bff', '#fff'][i % 6], 170, 1.5);
+          for (let i = 0; i < 16; i++) balloonUp(ev.x + (Math.random() - 0.5) * 70, ev.y + (Math.random() - 0.5) * 30, TIER_COL[i % TIER_COL.length], 1.4 + Math.random() * 0.8);
           break;
         }
         const col = ev.boss ? '#ff5fb0' : TIER_COL[ev.tier] || '#fff';
@@ -619,7 +663,7 @@ const MapView = (function () {
   }
 
   function setSkins(list) { skins = list || []; }
-  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length, flames: flameCount, chains: L.top ? L.top.querySelectorAll('.chain').length : 0,
+  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length, flames: flameCount, chains: L.top ? L.top.querySelectorAll('.chain').length : 0, megaBar: !!megaBar,
     units: L.units ? L.units.querySelectorAll('.unit').length : 0, strikes: strikeCount }; }
 
   // anteprima piccola della mappa (schermata mondi)
@@ -635,6 +679,7 @@ const MapView = (function () {
     }
     return `<svg class="thumb ${t.def.theme}" viewBox="0 0 400 300"><rect width="400" height="300" style="fill:var(--ground)"/>${deco}` +
       `<path d="${d}" fill="none" style="stroke:var(--path-edge)" stroke-width="56" stroke-linejoin="round"/><path d="${d}" fill="none" style="stroke:var(--path)" stroke-width="46" stroke-linejoin="round"/>` +
+      (t.def.theme === 't-nuvole' ? ['#ff6b6b', '#ffa94d', '#ffe066', '#69db7c', '#4dabf7', '#b197fc'].map((c, i) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${40 - i * 6.5}" stroke-linejoin="round"/>`).join('') : '') +
       t.spots.map(s => `<circle cx="${s.x}" cy="${s.y}" r="20" style="fill:var(--stone);stroke:var(--stone-edge)" stroke-width="4"/>`).join('') + '</svg>';
   }
 
