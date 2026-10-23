@@ -1,5 +1,40 @@
 # Novità
 
+## v1.4 — Sorprese: il Palloncino Regalo, il castello che cresce e la Nuova avventura (ottobre 2026)
+
+Ciao Paolo! Tre novità per tenere viva la voglia di giocare.
+
+**Il Palloncino Regalo 🎁**
+- Ogni tanto (2–3 volte per mondo, mai nella prima ondata né in quelle dei boss) passa un palloncino d'oro con il fiocco
+  rosso e le stelline, un po' più veloce degli altri. Se le torri lo scoppiano si apre un pacco a sorpresa:
+  - **Torri turbo**: per 10 secondi tutte le torri sparano il doppio (brillano d'oro);
+  - **+15 bulloni**;
+  - **un soldatino in più** da ogni Caserma, per tutta la partita (solo se la Caserma è in squadra);
+  - **il pezzo segreto**: il **Cannone arcobaleno**, uno stile che non si compra. Una volta trovato compare nel Garage.
+- Se il palloncino arriva al castello **non costa cuori**: vola via e dice "Ciao!".
+- Nuovo trofeo "Cacciatore di regali" (aprire 5 Palloncini Regalo).
+
+**Il castello della home cresce con l'avventura 🏰**
+- Per ogni mondo vinto spunta una bandierina colorata con il tema di quel mondo; con la medaglia d'oro diventa dorata.
+- Dopo aver battuto il Re dei Mostriciattoli il castello diventa d'oro e accanto compare **il Re, diventato amico**:
+  un cerotto sulla corona, il sorriso, e un fumetto "Forza Filippo!" (con il nome scelto nella pagina di papà).
+- Nelle partite dopo il Re amico sta vicino al castello e ogni tanto fa il tifo. Nel Mondo 7 no: lì è ancora il boss.
+
+**Nuova avventura**
+- In fondo alla pagina dei Mondi c'è il pulsante **"Nuova avventura"** (due tocchi per confermare): si riparte dal
+  Mondo 1 e i mondi vanno sbloccati di nuovo. **Restano** torri, stili, aiuti, bulloni, medaglie, trofei e le
+  statistiche di papà. Il castello della home tiene le sue bandierine.
+- "Cancella i progressi" nella pagina di papà resta com'era (azzera tutto tranne il nome).
+
+**Ritocchi**
+- La barra della radio ha sempre la stessa altezza (due righe): i messaggi non spostano mai i pulsanti delle risposte.
+
+**Bilanciamento**
+- I premi aiutano un poco, ma gli obiettivi restano (simulazione, 400 partite): Mondo 1 (8 su 10) vince sempre;
+  Mondo 6 (9 su 10) il 62%; Mondo 7 con la Caserma il 72%.
+- Nel Mondo 1 a 8 su 10 ora circa metà delle partite perde 3 cuori (un boss che entra) invece di un po' meno di metà:
+  per questo la mediana dei cuori persi è passata da 0 a 3. Resta dentro l'obiettivo (al massimo 3).
+
 ## v1.3 — Il gran finale: Mondo 7 e il Re dei Mostriciattoli (ottobre 2026)
 
 Ciao Paolo! Ecco l'ultimo mondo, quello che chiude l'avventura.

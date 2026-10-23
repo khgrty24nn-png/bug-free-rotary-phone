@@ -25,7 +25,9 @@ const UI = (function () {
     { id: 'catapulta-oro', kind: 'skin', name: 'Catapulta rosa', price: 40, desc: 'La più bella del regno.', tower: 'catapulta' },
     { id: 'mago-oro', kind: 'skin', name: 'Mago della notte', price: 40, desc: 'Cappello blu notte.', tower: 'mago' },
     { id: 'occhiali', kind: 'skin', name: 'Mostri con occhiali', price: 30, desc: 'I mostriciattoli si mettono gli occhiali da sole.' },
-    { id: 'cappellino', kind: 'skin', name: 'Mostri in festa', price: 30, desc: 'Cappellini da festa per tutti!' }
+    { id: 'cappellino', kind: 'skin', name: 'Mostri in festa', price: 30, desc: 'Cappellini da festa per tutti!' },
+    // pezzo segreto: non si compra, si trova in un Palloncino Regalo (nel Garage compare solo quando è tuo)
+    { id: 'cannone-arcobaleno', kind: 'skin', secret: true, name: 'Cannone arcobaleno', price: 0, desc: 'Pezzo segreto trovato in un Palloncino Regalo!', tower: 'cannone' }
   ];
   const MONDI = Array.from({ length: MONDI_N }, (_, i) => i + 1);
   const BADGES = [
@@ -37,7 +39,8 @@ const UI = (function () {
     { id: 'b6', name: 'Re delle tabelline', desc: 'Oro nel Mondo 1', ok: () => SAVE.medals[1] === 3 },
     { id: 'b7', name: 'Giramondo', desc: 'Vinci tutti i 7 mondi', ok: () => MONDI.every(m => SAVE.medals[m]) },
     { id: 'b8', name: 'Tutto oro', desc: 'Oro in tutti i mondi', ok: () => MONDI.every(m => SAVE.medals[m] === 3) },
-    { id: 'b9', name: 'Re dei Mostriciattoli', desc: 'Batti il Re dei Mostriciattoli', ok: () => SAVE.totals.megas >= 1 }
+    { id: 'b9', name: 'Re dei Mostriciattoli', desc: 'Batti il Re dei Mostriciattoli', ok: () => SAVE.totals.megas >= 1 },
+    { id: 'b10', name: 'Cacciatore di regali', desc: 'Apri 5 Palloncini Regalo', ok: () => SAVE.totals.gifts >= 5 }
   ];
 
   let setupMondo = 1;
@@ -49,6 +52,8 @@ const UI = (function () {
     Game.stop();
     refreshBolts();
     $$('.js-name').forEach(n => { n.textContent = SAVE.name; });
+    // il castello della home cresce con l'avventura (bandierine dei mondi vinti, Re amico dopo averlo battuto)
+    $('#logo').innerHTML = Art.logo({ medals: SAVE.medals, friend: SAVE.totals.megas >= 1, name: SAVE.name });
     const cont = $('.js-continue');
     if (SAVE.run && SAVE.run.snap) {
       cont.hidden = false;
@@ -64,13 +69,15 @@ const UI = (function () {
     refreshBolts();
     const grid = $('#mondi-grid');
     grid.innerHTML = '';
-    let nextSet = false;
+    // il prossimo mondo da giocare: il primo aperto senza medaglia; in una nuova avventura, l'ultimo aperto
+    let nextM = 0;
+    for (let m = 1; m <= SAVE.unlocked && !nextM; m++) if (!SAVE.medals[m]) nextM = m;
+    if (!nextM && SAVE.totals.adventures > 0 && SAVE.unlocked < MONDI_N) nextM = SAVE.unlocked;
     for (let m = 1; m <= MONDI_N; m++) {
       const locked = m > SAVE.unlocked;
       const finale = m === MONDI_N;
       const b = h('button', 'mondo-card' + (finale ? ' finale' : '') + (locked ? ' locked' : ''));
-      const isNext = !locked && !SAVE.medals[m] && !nextSet;
-      if (isNext) { b.classList.add('next'); nextSet = true; }
+      if (m === nextM) b.classList.add('next');
       b.innerHTML = MapView.thumb(m) +
         `<div class="info">${finale ? '<div class="fin">Gran finale</div>' : ''}<div class="n">Mondo ${m}</div><div class="t">${esc(Questions.TOPICS[m - 1])} · ${esc(Rules.MAPS[m - 1].name)}</div></div>` +
         (SAVE.medals[m] ? `<div class="medal">${Art.medal(SAVE.medals[m])}</div>` : '') +
@@ -80,7 +87,28 @@ const UI = (function () {
       else b.addEventListener('click', () => toast('Prima vinci il Mondo ' + (m - 1) + '!'));
       grid.appendChild(b);
     }
+    renderRestart();
     showScreen('scr-mondi');
+  }
+
+  // "Nuova avventura": si riparte dal Mondo 1 (mondi da sbloccare di nuovo). Restano torri, stili, aiuti,
+  // bulloni, medaglie, trofei e statistiche. Due tocchi per confermare, come "Cancella i progressi".
+  let restartArmed = false;
+  function renderRestart() {
+    let box = $('#mondi-restart');
+    if (!box) { box = h('div', 'restart'); box.id = 'mondi-restart'; $('#mondi-grid').after(box); }
+    restartArmed = false;
+    box.hidden = SAVE.unlocked <= 1;
+    box.innerHTML = '<button class="btn ghost js-restart-adv">Nuova avventura</button>' +
+      '<p>Ricomincia dal Mondo 1. Torri, stili, bulloni, medaglie e trofei restano tuoi.</p>';
+    $('.js-restart-adv', box).addEventListener('click', e => {
+      const b = e.currentTarget;
+      if (!restartArmed) { restartArmed = true; b.textContent = 'Sicuro? Tocca ancora'; b.classList.add('armed'); Snd.click(); return; }
+      SAVE.unlocked = 1; SAVE.run = null; SAVE.totals.adventures++;
+      persist(); Snd.init(); Snd.trumpet();
+      toast('Nuova avventura! Si riparte dal Mondo 1.');
+      mondi();
+    });
   }
 
   /* ---------- preparazione ---------- */
@@ -169,7 +197,7 @@ const UI = (function () {
     for (const [kind, title] of groups) {
       box.appendChild(h('h3', '', title));
       const grid = h('div', 'shop-grid');
-      SHOP.filter(it => it.kind === kind).forEach(it => {
+      SHOP.filter(it => it.kind === kind && (!it.secret || owns(it))).forEach(it => {
         const have = owns(it);
         const card = h('div', 'item' + (have ? ' owned' : ''));
         card.dataset.id = it.id;

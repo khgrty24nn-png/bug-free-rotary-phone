@@ -30,8 +30,14 @@ const Art = (function () {
       const metal = gold ? '#ffd23f' : '#3c4658', metal2 = gold ? '#b8861c' : '#232a37';
       base = `<rect x="-15" y="-15" width="30" height="30" rx="6" fill="${wood}" stroke="${wood2}" stroke-width="2.5"/><path d="M-15 -5h30M-15 5h30" stroke="${wood2}" stroke-width="1.5"/>`;
       const L = 16 + level * 2.5, W = 6 + level * 1.4;
-      const barrel = y => `<rect x="2" y="${y - W / 2}" width="${L}" height="${W}" rx="2" fill="${metal}" stroke="${metal2}" stroke-width="1.5"/><rect x="${L - 3}" y="${y - W / 2 - 1.5}" width="5" height="${W + 3}" rx="1.5" fill="${metal2}"/>`;
-      tur = (level === 3 ? barrel(-5) + barrel(5) : barrel(0)) + `<circle r="${8 + level}" fill="${metal}" stroke="${metal2}" stroke-width="2"/><circle r="3" cx="-2" cy="-2" fill="rgba(255,255,255,.35)"/>`;
+      // pezzo segreto del Palloncino Regalo: canna a strisce arcobaleno
+      const rainbow = skins.indexOf('cannone-arcobaleno') >= 0;
+      const RB = ['#ff5a5a', '#ff9f1a', '#ffd23f', '#4cd964', '#3e9bff', '#a55cff'];
+      const bands = y => rainbow ? RB.map((c, i) => `<rect x="${(3 + i * (L - 6) / 6).toFixed(1)}" y="${(y - W / 2 + 0.8).toFixed(1)}" width="${((L - 6) / 6 + 0.3).toFixed(1)}" height="${(W - 1.6).toFixed(1)}" fill="${c}"/>`).join('') : '';
+      const barrel = y => `<rect x="2" y="${y - W / 2}" width="${L}" height="${W}" rx="2" fill="${metal}" stroke="${metal2}" stroke-width="1.5"/>${bands(y)}<rect x="${L - 3}" y="${y - W / 2 - 1.5}" width="5" height="${W + 3}" rx="1.5" fill="${rainbow ? '#a55cff' : metal2}"/>`;
+      tur = (level === 3 ? barrel(-5) + barrel(5) : barrel(0)) + `<circle r="${8 + level}" fill="${metal}" stroke="${metal2}" stroke-width="2"/>` +
+        (rainbow ? RB.map((c, i) => `<circle r="${(7.5 + level - i * 1.2).toFixed(1)}" fill="none" stroke="${c}" stroke-width="1.3"/>`).join('') : '') +
+        `<circle r="3" cx="-2" cy="-2" fill="rgba(255,255,255,.35)"/>`;
     } else if (type === 'catapulta') {
       const wood = gold ? '#ff6fb5' : '#b9773a', wood2 = gold ? '#a3236a' : '#7a4517';
       base = `<rect x="-14" y="-12" width="28" height="24" rx="4" fill="${wood}" stroke="${wood2}" stroke-width="2.5"/>` +
@@ -138,6 +144,25 @@ const Art = (function () {
     if (party && !boss) s += `<path d="M-4 -8.5 L1 -21 L5 -8" fill="#ffd23f" stroke="#e05a9a" stroke-width="1.2"/><circle cx="1" cy="-21" r="2" fill="#ff5fb0"/>`;
     if (boss) s += `<path d="M-8 -8.5 L-8 -15 L-4 -11.5 L0 -17 L4 -11.5 L8 -15 L8 -8.5Z" fill="#ffd23f" stroke="#a36b00" stroke-width="1.2"/><circle cx="0" cy="-12.5" r="1.4" fill="#ff4d6d"/>` +
       `<path d="M-6.5 -5 l4 1.6 M6.5 -5 l-4 1.6" stroke="#222" stroke-width="1.3" stroke-linecap="round"/>`;
+    return s + '</g>';
+  }
+
+  // Palloncino Regalo: palloncino d'oro con un fiocco rosso e le stelline (dentro c'è un premio)
+  function giftInner(skins) {
+    skins = skins || [];
+    const glasses = skins.indexOf('occhiali') >= 0;
+    let s = `<ellipse class="e-shadow" cx="0" cy="12" rx="8" ry="3" fill="rgba(0,0,0,.25)"/>` +
+      `<g class="e-wob"><path d="M0 10 q3 4 0 8" stroke="rgba(0,0,0,.45)" stroke-width="1" fill="none"/>` +
+      `<path class="e-body" d="M-2 9.6 L2 9.6 L0 12.5Z"/><circle class="e-body" r="10"/>` +
+      `<path d="M-10 0 H10 M0 -10 V10" stroke="#e0283c" stroke-width="2.6"/>` +
+      `<path d="M0 -10 q-7 -6 -6 -1 q1 3 6 1 q7 -6 6 -1 q-1 3 -6 1Z" fill="#ff4d6d" stroke="#8c0f2a" stroke-width=".8"/>` +
+      `<ellipse cx="-4.5" cy="-5" rx="2.4" ry="1.6" fill="rgba(255,255,255,.6)" transform="rotate(-30 -4.5 -5)"/>` +
+      `<g class="e-eyes"><circle cx="-3.6" cy="2" r="2.6" fill="#fff"/><circle cx="3.6" cy="2" r="2.6" fill="#fff"/>` +
+      `<g class="e-pup"><circle cx="-3.6" cy="2" r="1.4" fill="#111"/><circle cx="3.6" cy="2" r="1.4" fill="#111"/></g></g>` +
+      `<path d="M-2.4 6 q2.4 2 4.8 0" stroke="#222" stroke-width="1.2" fill="none" stroke-linecap="round"/>` +
+      `<path class="g-star" d="M13 -8 l.9 2 2.1.3 -1.5 1.5 .4 2.1 -1.9 -1 -1.9 1 .4 -2.1 -1.5 -1.5 2.1 -.3z" fill="#fff8b0"/>` +
+      `<path class="g-star" d="M-13 6 l.6 1.4 1.5.2 -1 1 .2 1.5 -1.3 -.7 -1.3 .7 .2 -1.5 -1 -1 1.5 -.2z" fill="#fff8b0"/>`;
+    if (glasses) s += `<g><rect x="-7" y="-.5" width="6" height="4" rx="1.4" fill="#111"/><rect x="1" y="-.5" width="6" height="4" rx="1.4" fill="#111"/></g>`;
     return s + '</g>';
   }
 
@@ -287,21 +312,59 @@ const Art = (function () {
     const [c, d] = MEDAL_COL[level] || ['#556', '#334'];
     return `<svg viewBox="0 0 40 48"><path d="M10 0h8l4 16h-8zM30 0h-8l-4 16h8z" fill="#3e9bff"/><path d="M18 0h4l-2 14z" fill="#ff4d6d"/><circle cx="20" cy="30" r="15" fill="${c}" stroke="${d}" stroke-width="2.5"/><path d="M20 21l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3-5.8 3 1.1-6.5-4.7-4.6 6.5-.9z" fill="${d}" opacity=".8"/></svg>`;
   }
-  function logo() {
+  // il Re diventato amico: niente sopracciglia arrabbiate, un cerotto sulla corona, sorriso
+  function friendInner() {
+    return megaInner([])
+      .replace('<path d="M-6.8 -5.4 l4.2 1.4 M6.8 -5.4 l-4.2 1.4" stroke="#222" stroke-width="1.3" stroke-linecap="round"/>', '<path d="M-6 -5.8 q2 -1.6 4 0 M2 -5.8 q2 -1.6 4 0" stroke="#222" stroke-width="1.1" fill="none" stroke-linecap="round"/>')
+      .replace('<path d="M-3 3.6 q3 2.2 6 0"', '<path d="M-3.4 3.2 q3.4 3.4 6.8 0"')
+      .replace(/<\/g>$/, '<g transform="rotate(-18 -4 -14)"><rect x="-9" y="-15.2" width="9" height="3.2" rx="1.2" fill="#fff6e8" stroke="#d9b99b" stroke-width=".5"/><circle cx="-6.5" cy="-13.6" r=".4" fill="#d9b99b"/><circle cx="-2.5" cy="-13.6" r=".4" fill="#d9b99b"/></g></g>');
+  }
+  const FLAG_COL = ['#4cd964', '#e2b553', '#cfe3f6', '#4cc3e0', '#6b5bb5', '#ff6a1f', '#ff5fb0'];
+
+  // logo della home: il castello cresce con l'avventura.
+  // p = { medals: { "1": 1..3 }, friend: true se il Re è stato battuto, name }
+  function logo(p) {
+    p = p || {};
+    const medals = p.medals || {};
     const balloon = (x, y, c, k) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 10 q3 5 0 10" stroke="#fff" stroke-width="1" fill="none" opacity=".6"/><circle r="10" fill="${c}" stroke="rgba(0,0,0,.3)" stroke-width="1.5"/><ellipse cx="-4" cy="-5" rx="3" ry="2" fill="rgba(255,255,255,.55)"/><circle cx="-3.5" cy="-1" r="2.8" fill="#fff"/><circle cx="3.5" cy="-1" r="2.8" fill="#fff"/><circle cx="-3" cy="-.5" r="1.4" fill="#111"/><circle cx="4" cy="-.5" r="1.4" fill="#111"/><path d="M-3 4 q3 2.5 6 0" stroke="#222" stroke-width="1.2" fill="none"/></g>`;
+    const gold = !!p.friend;
+    const wall = gold ? '#ffd23f' : '#c9cfdb', edge = gold ? '#a36b00' : '#69718a';
+    // festone di bandierine: una per mondo vinto, dorata con la medaglia d'oro
+    const won = Object.keys(medals).map(Number).filter(m => m >= 1 && m <= 7);
+    let flags = '';
+    if (won.length) {
+      flags = `<line x1="92" y1="46" x2="92" y2="26" stroke="#5a3a20" stroke-width="2"/><line x1="168" y1="46" x2="168" y2="26" stroke="#5a3a20" stroke-width="2"/>` +
+        `<path d="M92 27 Q130 42 168 27" stroke="#5a3a20" stroke-width="1" fill="none"/>`;
+      for (let m = 1; m <= 7; m++) {
+        if (!medals[m]) continue;
+        // punto sulla curva del festone (Bézier da 92,27 a 168,27 con controllo 130,42)
+        const u = (m - 0.5) / 7, x = 92 + 76 * u, y = 27 + 2 * (1 - u) * u * 15;
+        const g = medals[m] === 3;
+        flags += `<path class="flag-w" d="M${(x - 4).toFixed(1)} ${y.toFixed(1)} L${(x + 4).toFixed(1)} ${y.toFixed(1)} L${x.toFixed(1)} ${(y + 9).toFixed(1)}Z" fill="${g ? '#ffd23f' : FLAG_COL[m - 1]}" stroke="${g ? FLAG_COL[m - 1] : 'rgba(0,0,0,.35)'}" stroke-width="${g ? 1.4 : 0.8}"/>`;
+      }
+    }
+    const name = String(p.name || 'Filippo');
+    const bw = Math.min(110, 18 + name.length * 5.4 + 34);
+    const friend = gold ? `<g transform="translate(214 126) scale(1.55)"><g class="re-amico mega">${friendInner()}</g></g>` +
+      `<g class="re-fumetto"><rect x="${(214 - bw / 2).toFixed(1)}" y="70" width="${bw.toFixed(1)}" height="18" rx="9" fill="#fff" stroke="#a36b00" stroke-width="1.2"/>` +
+      `<path d="M210 88 l4 6 4 -6z" fill="#fff" stroke="#a36b00" stroke-width="1.2"/><path d="M210.5 87.4 h7" stroke="#fff" stroke-width="2"/>` +
+      `<text x="214" y="82.5" text-anchor="middle" font-family="Lexend, sans-serif" font-weight="800" font-size="9" fill="#7a3a9c">Forza ${esc(name)}!</text></g>` : '';
     return `<svg viewBox="0 0 260 170">
       <ellipse cx="130" cy="160" rx="110" ry="10" fill="rgba(0,0,0,.25)"/>
-      <rect x="95" y="58" width="70" height="100" fill="#c9cfdb" stroke="#69718a" stroke-width="3"/>
-      <path d="M95 58v-12h12v12h11v-12h12v12h11v-12h12v12h12v-12h-0" fill="#c9cfdb" stroke="#69718a" stroke-width="3"/>
-      <path d="M95 46h12v12M118 46h12v12M141 46h12v12" fill="none" stroke="#69718a" stroke-width="3"/>
-      <path d="M112 158v-26a18 18 0 0 1 36 0v26z" fill="#5a3a20"/>
+      <rect x="95" y="58" width="70" height="100" fill="${wall}" stroke="${edge}" stroke-width="3"/>
+      <path d="M95 58v-12h12v12h11v-12h12v12h11v-12h12v12h12v-12h-0" fill="${wall}" stroke="${edge}" stroke-width="3"/>
+      <path d="M95 46h12v12M118 46h12v12M141 46h12v12" fill="none" stroke="${edge}" stroke-width="3"/>
+      ${gold ? '<path d="M100 70h10M150 70h10M100 120h10M150 120h10" stroke="#fff3b0" stroke-width="3"/>' : ''}
+      <path d="M112 158v-26a18 18 0 0 1 36 0v26z" fill="${gold ? '#7a3a9c' : '#5a3a20'}"/>
       <rect x="117" y="78" width="26" height="22" rx="3" fill="#1b2440"/>
       <text x="130" y="96" text-anchor="middle" font-family="Bungee, sans-serif" font-size="17" fill="#ffd23f">7×8</text>
-      <line x1="130" y1="46" x2="130" y2="14" stroke="#5a3a20" stroke-width="3"/><path d="M130 14l26 7-26 7z" fill="#ff8c1a"/>
+      <line x1="130" y1="46" x2="130" y2="14" stroke="#5a3a20" stroke-width="3"/><path d="M130 14l26 7-26 7z" fill="${gold ? '#ff5fb0' : '#ff8c1a'}"/>
+      ${flags}
       <g transform="translate(70 135) rotate(-25)"><rect x="0" y="-6" width="34" height="12" rx="3" fill="#3c4658"/><rect x="30" y="-8" width="7" height="16" rx="2" fill="#232a37"/></g>
       <circle cx="68" cy="138" r="14" fill="#3c4658"/><rect x="48" y="146" width="40" height="12" rx="4" fill="#a8692e"/>
-      ${balloon(30, 70, '#4cd964', 1.5)}${balloon(215, 52, '#ff4d4d', 1.7)}${balloon(228, 120, '#3e9bff', 1.2)}${balloon(38, 18, '#a55cff', 1.0)}
+      ${balloon(30, 70, '#4cd964', 1.5)}${balloon(215, 42, '#ff4d4d', 1.5)}${gold ? '' : balloon(228, 120, '#3e9bff', 1.2)}${balloon(38, 18, '#a55cff', 1.0)}
       <circle cx="100" cy="112" r="5" fill="#ffd23f"/><circle cx="92" cy="104" r="3" fill="#ffd23f" opacity=".6"/>
+      ${friend}
     </svg>`;
   }
 
@@ -311,5 +374,5 @@ const Art = (function () {
       <text x="80" y="88" text-anchor="middle" font-family="Bungee, sans-serif" font-size="13" fill="#ffd23f">ih ih ih!</text></svg>`;
   }
 
-  return { ICONS, TESLA_ORB, FLAME_NOZZLE, UNIT_GUN, tower, towerIcon, unitInner, unitIcon, enemyInner, megaInner, zepInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
+  return { ICONS, TESLA_ORB, FLAME_NOZZLE, UNIT_GUN, tower, towerIcon, unitInner, unitIcon, enemyInner, megaInner, giftInner, friendInner, zepInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
 })();

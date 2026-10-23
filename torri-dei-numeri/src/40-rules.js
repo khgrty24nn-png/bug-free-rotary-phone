@@ -15,7 +15,10 @@ const Rules = (function () {
     // Mega-Boss "Il Re dei Mostriciattoli" (ondata 10 dei mondi con mega: true): enorme, lento, a 66% e 33%
     // di vita libera MEGA_ZEPS Zeppelin. Se entra nel castello costa MEGA_LEAK cuori (mai tutto in una volta).
     MEGA_LEAK: 5, MEGA_SPEED_MUL: 0.42, MEGA_HP_MUL: 1.6, MEGA_PHASES: [0.66, 0.33], MEGA_ZEPS: 2, MEGA_BULK: 26, MEGA_ZEP_GAP: 26,
-    MEGA_ZEP_HP: 1, MEGA_ZEP_KIDS: 4,     // Zeppelin delle fasi: vita = MEGA_ZEP_HP × media dell'ondata, figli più leggeri
+    MEGA_ZEP_HP: 1, MEGA_ZEP_KIDS: 4,
+    // Palloncino Regalo: d'oro col fiocco, al massimo uno per ondata (isGiftWave), un po' più veloce.
+    // Scoppiato apre un premio; se arriva al castello vola via senza togliere cuori.
+    GIFT_HP: 1.0, GIFT_SPEED_MUL: 1.3, GIFT_TURBO_T: 10, GIFT_BOLTS: 15,     // Zeppelin delle fasi: vita = MEGA_ZEP_HP × media dell'ondata, figli più leggeri
     ENEMY_SPEED: 30,                   // unità al secondo, costante
     BOSS_SPEED_MUL: 0.6,
     MAX_LIVE: 40,                      // nemici in coda che entrano insieme (i figli degli Zeppelin non contano)
@@ -232,8 +235,16 @@ const Rules = (function () {
       for (let k = 0; k < z; k++) list.push({ at: (n0 * gap) * (k + 1) / (z + 1) + 0.3, hp: zhp, boss: false, zep: true, kids, kidHp: Math.max(1, Math.round(lo * C.ZEP_KID_HP)) });
       list.sort((a, b) => a.at - b.at);
     }
+    // il Palloncino Regalo, a metà ondata
+    if (isGiftWave(mondo, w)) {
+      list.push({ at: n0 * gap * 0.55 + 0.15, hp: Math.max(3, Math.round(avg * C.GIFT_HP)), boss: false, gift: true });
+      list.sort((a, b) => a.at - b.at);
+    }
     return { enemies: list, boss: false };
   }
+
+  // ondate con il Palloncino Regalo: 2–3 per mondo, mai nella prima né in quelle dei boss
+  function isGiftWave(mondo, w) { return w >= 2 && !isBossWave(w) && (w + mondo) % 3 === 0; }
 
   function isMegaWave(mondo, w) { return w === C.WAVES && !!(C.MONDI[mondo - 1] && C.MONDI[mondo - 1].mega); }
 
@@ -263,7 +274,8 @@ const Rules = (function () {
       owned: C.TOWER_ORDER.filter(t => owned.indexOf(t) >= 0).slice(0, C.TEAM_MAX),
       nextType: 'cannone', towers: [], energy: 0, superMeter: opts.superStart || 0,
       surplus: 0, enemies: [], projectiles: [], queue: [], waveT: 0, t: 0,
-      buildLeft: 0, spotsOpen: 0, nextId: 1, boltsRun: 0, snap: null, retries: 0, born: []
+      buildLeft: 0, spotsOpen: 0, nextId: 1, boltsRun: 0, snap: null, retries: 0, born: [],
+      giftsGot: 0, turboT: 0, extraUnit: false, hasSecret: !!opts.hasSecret
     };
     s.nextType = s.owned[0];
     s.look = C.LOOKS[opts.look] ? opts.look : 'cavalieri';
@@ -278,7 +290,8 @@ const Rules = (function () {
 
   function persistentPart(s) {
     return clone({ wave: s.wave, hearts: s.hearts, maxHearts: s.maxHearts, towers: s.towers.map(t => ({ spot: t.spot, type: t.type, level: t.level })),
-      energy: s.energy, superMeter: s.superMeter, surplus: s.surplus, nextType: s.nextType, owned: s.owned, retries: s.retries, waveRetries: s.waveRetries || 0 });
+      energy: s.energy, superMeter: s.superMeter, surplus: s.surplus, nextType: s.nextType, owned: s.owned, retries: s.retries, waveRetries: s.waveRetries || 0,
+      giftsGot: s.giftsGot || 0, extraUnit: !!s.extraUnit });
   }
 
   function beginWave(s, ev) {
@@ -316,6 +329,7 @@ const Rules = (function () {
   function restore(s, snap) {
     s.wave = snap.wave; s.hearts = snap.hearts; s.maxHearts = snap.maxHearts;
     s.towers = snap.towers.map(t => Object.assign(mkTower(t.spot, t.type), { level: t.level }));
+    s.giftsGot = snap.giftsGot || 0; s.extraUnit = !!snap.extraUnit; s.turboT = 0;
     s.energy = snap.energy; s.superMeter = snap.superMeter; s.surplus = snap.surplus;
     s.nextType = snap.nextType; s.retries = snap.retries || 0; s.waveRetries = snap.waveRetries || 0;
     if (snap.owned) s.owned = snap.owned.slice();
@@ -424,6 +438,7 @@ const Rules = (function () {
     const p = posAt(mp.path, d);
     const mul = q.mega ? C.MEGA_SPEED_MUL : q.boss ? C.BOSS_SPEED_MUL : q.zep ? C.ZEP_SPEED_MUL : 1;
     const e = { id: s.nextId++, hp: q.hp, maxHp: q.hp, d, x: p.x, y: p.y, ang: p.ang, speed: C.ENEMY_SPEED * mul, boss: !!q.boss, pending: 0, alive: true };
+    if (q.gift) { e.gift = true; e.speed = C.ENEMY_SPEED * C.GIFT_SPEED_MUL; e.prize = q.prize || null; }
     if (q.mega) { e.mega = true; e.phase = 0; e.zepSpec = q.zep; }
     else if (q.zep) { e.zep = true; e.kids = q.kids; e.kidHp = q.kidHp; }
     return e;
@@ -443,8 +458,9 @@ const Rules = (function () {
       const bolts = e.mega ? C.BOLTS.mega : e.boss ? C.BOLTS.boss : 0;
       s.boltsRun += bolts;
       if (e.mega) s.megaBeaten = true;   // il finale si può vincere anche se il Re entra nel castello
-      ev && ev.push({ type: 'pop', x: p.x, y: p.y, tier: before, boss: e.boss, mega: !!e.mega, zep: !!e.zep, id: e.id, bolts });
+      ev && ev.push({ type: 'pop', x: p.x, y: p.y, tier: before, boss: e.boss, mega: !!e.mega, zep: !!e.zep, gift: !!e.gift, id: e.id, bolts });
       if (e.zep) releaseKids(s, e, ev);
+      if (e.gift) openGift(s, e, ev);
       return;
     }
     if (e.mega) megaPhases(s, e, ev);
@@ -484,6 +500,26 @@ const Rules = (function () {
       }
       ev && ev.push({ type: 'megaPhase', phase: e.phase, x: e.x, y: e.y, id: e.id, n: C.MEGA_ZEPS });
     }
+  }
+
+  // premi del Palloncino Regalo: a rotazione tra quelli che hanno senso in questa partita
+  // (il soldatino extra solo con la Caserma in squadra, il pezzo segreto solo se non ce l'ha già)
+  function giftPool(s) {
+    const pool = ['turbo', 'bulloni'];
+    if (s.owned.indexOf('caserma') >= 0 && !s.extraUnit) pool.push('soldato');
+    if (!s.hasSecret) pool.push('segreto');
+    return pool;
+  }
+  function openGift(s, e, ev) {
+    const pool = giftPool(s);
+    const prize = e.prize && pool.indexOf(e.prize) >= 0 ? e.prize : pool[(s.mondo * 3 + s.wave + s.giftsGot) % pool.length];
+    s.giftsGot++;
+    let bolts = 0;
+    if (prize === 'turbo') s.turboT = C.GIFT_TURBO_T;
+    else if (prize === 'bulloni') { bolts = C.GIFT_BOLTS; s.boltsRun += bolts; }
+    else if (prize === 'soldato') s.extraUnit = true;
+    else if (prize === 'segreto') s.hasSecret = true;
+    ev && ev.push({ type: 'gift', prize, x: e.x, y: e.y, bolts });
   }
 
   function cleanup(s) {
@@ -559,7 +595,7 @@ const Rules = (function () {
   }
 
   // posto del soldatino i attorno al rally: due affiancati, il terzo un passo verso i mostri
-  const SLOTS = [[0, -8], [0, 8], [-11, 0]];
+  const SLOTS = [[0, -8], [0, 8], [-11, 0], [11, 0]];   // il quarto è il soldatino extra del Palloncino Regalo
   function unitSlot(rp, i) {
     const [a, b] = SLOTS[i % SLOTS.length];
     const c = Math.cos(rp.ang), sn = Math.sin(rp.ang);
@@ -570,7 +606,7 @@ const Rules = (function () {
   function ensureUnits(s, t, L, mp, ev) {
     if (!t.units) t.units = [];
     const sp = mp.spots[t.spot];
-    while (t.units.length < L.units) {
+    while (t.units.length < L.units + (s.extraUnit ? 1 : 0)) {
       const i = t.units.length;
       t.units.push({ i, x: sp.x, y: sp.y + C.UNIT_DOOR, cd: 0, walk: true, face: 1, bump: 0 });
       ev && ev.push({ type: 'unitOut', spot: t.spot, i });
@@ -594,7 +630,7 @@ const Rules = (function () {
       u.walk = dist > stepLen;
       if (u.bump > 0) u.bump = Math.max(0, u.bump - dt);
       if (!fight) continue;
-      u.cd -= dt;
+      u.cd -= dt * (s.turboT > 0 ? 2 : 1);
       let best = null, bd = Infinity;
       for (const e of s.enemies) {
         if (!e.alive || !onScreen(e)) continue;
@@ -659,6 +695,7 @@ const Rules = (function () {
     if (s.phase !== 'march') return;
     const mp = getMap(s.mondo);
     s.t += dt; s.waveT += dt;
+    if (s.turboT > 0) s.turboT = Math.max(0, s.turboT - dt);
     // nascita
     let live = 0;
     for (const e of s.enemies) if (e.alive) live++;
@@ -676,16 +713,16 @@ const Rules = (function () {
       e.x = p.x; e.y = p.y; e.ang = p.ang;
       if (e.d >= mp.path.total) {
         e.alive = false;
-        const cost = e.mega ? C.MEGA_LEAK : e.boss ? C.BOSS_LEAK : e.zep ? C.ZEP_LEAK : 1;
+        const cost = e.gift ? 0 : e.mega ? C.MEGA_LEAK : e.boss ? C.BOSS_LEAK : e.zep ? C.ZEP_LEAK : 1;
         s.hearts = Math.max(0, s.hearts - cost);
-        ev && ev.push({ type: 'leak', id: e.id, boss: e.boss, mega: !!e.mega, zep: !!e.zep, cost });
+        ev && ev.push({ type: 'leak', id: e.id, boss: e.boss, mega: !!e.mega, zep: !!e.zep, gift: !!e.gift, cost });
       }
     }
     // torri
     for (const t of s.towers) {
       const def = C.TOWERS[t.type], L = def.levels[t.level - 1];
       if (def.kind === 'units') { unitsTick(s, t, L, mp, dt, ev, true); continue; }
-      t.cd -= dt;
+      t.cd -= dt * (s.turboT > 0 ? 2 : 1);   // Torri turbo (premio): ricaricano al doppio
       const e = findTarget(s, t, L, mp);
       if (!e) { if (t.cd < 0) t.cd = 0; continue; }
       const sp = mp.spots[t.spot];
@@ -772,7 +809,7 @@ const Rules = (function () {
   }
 
   return {
-    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, isMegaWave, tierOf, zepCount, inCone, bulk, rallyPoint, unitSlot, walkUnits,
+    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, isMegaWave, isGiftWave, giftPool, tierOf, zepCount, inCone, bulk, rallyPoint, unitSlot, walkUnits,
     newRun, beginWave, startMarch, retryWave, resumeRun, persistentPart, answer, nextAction, towerAt,
     superReady, useSuper, step, advance, medalFor, clone, cycleType
   };

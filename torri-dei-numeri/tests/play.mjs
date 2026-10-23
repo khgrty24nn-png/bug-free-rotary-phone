@@ -75,6 +75,7 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
   await tick(page, 300);
   await shot(page, `${tag}-01-home`);
   check(await noHScroll(page), 'home senza scroll orizzontale');
+  check(await page.locator('#logo .flag-w').count() === 0 && await page.locator('#logo .re-amico').count() === 0, 'home nuova: castello senza bandierine né Re');
 
   await page.click('.js-play');
   await tick(page, 200);
@@ -82,6 +83,7 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
   check(await noHScroll(page), 'mondi senza scroll orizzontale');
   check(await page.locator('.mondo-card.locked').count() === 6, '6 mondi bloccati all\'inizio');
   check(await page.locator('.mondo-card.finale').count() === 1, 'il Mondo 7 è la carta del gran finale');
+  check(await page.locator('#mondi-restart').isHidden(), 'niente "Nuova avventura" all\'inizio');
 
   await page.click('.mondo-card >> nth=0');
   await tick(page, 200);
@@ -171,6 +173,7 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
     await page.click('#scr-mondi .js-back');
     await page.click('#scr-home .js-garage');
     await tick(page, 200);
+    check(await page.locator('#garage .item[data-id="cannone-arcobaleno"]').count() === 0, 'il pezzo segreto non si vede nel Garage');
     await page.click('#garage .item[data-id="catapulta"] .btn');
     await tick(page, 200);
     await shot(page, `${tag}-12-garage`);
@@ -435,8 +438,82 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
   check(await page.locator('#ov-champ').isHidden() && !(await page.locator('#scr-mondi').isHidden()), 'dal campione si torna ai mondi');
   await page.evaluate(() => window.__tdn.ui.trofei());
   await tick(page, 150);
-  check(await page.locator('#trofei .trofeo').count() === 7 + 9, 'trofei: 7 medaglie e 9 trofei speciali');
+  check(await page.locator('#trofei .trofeo').count() === 7 + 10, 'trofei: 7 medaglie e 10 trofei speciali');
   if (tag === 'phone') await shot(page, 'phone-trofei-7');
+  await ctx.close();
+}
+
+// ---- v1.4: Palloncino Regalo, castello della home che cresce, Nuova avventura ----
+console.log('\n== Palloncino Regalo, home, Nuova avventura');
+{
+  const seed = JSON.stringify({ v: 4, name: 'Filippo', bolts: 333, unlocked: 7, medals: { 1: 3, 2: 2, 3: 3, 4: 1, 5: 2, 6: 1, 7: 2 }, owned: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla', 'caserma'], team: ['cannone', 'catapulta', 'tesla', 'caserma'], skins: ['occhiali'], equipped: ['occhiali'], caserma: 'astronauti', totals: { waves: 70, megas: 1, popped: 2000 } });
+  const { page, ctx } = await newPage(400, 860, { seed });
+  await tick(page, 200);
+  // home: 7 bandierine (3 d'oro), castello d'oro, il Re amico con il fumetto
+  const logo = await page.evaluate(() => ({ flags: document.querySelectorAll('#logo .flag-w').length, gold: Array.from(document.querySelectorAll('#logo .flag-w')).filter(f => f.getAttribute('fill') === '#ffd23f').length, re: document.querySelectorAll('#logo .re-amico').length, txt: (document.querySelector('#logo .re-fumetto text') || {}).textContent }));
+  check(logo.flags === 7 && logo.gold === 2 && logo.re === 1 && logo.txt === 'Forza Filippo!', 'home: 7 bandierine (2 d\'oro), Re amico che fa il tifo (' + JSON.stringify(logo) + ')');
+  await shot(page, 'phone-home-campione');
+  check(await noHScroll(page), 'home del campione senza scroll orizzontale');
+  // in partita il Re amico fa il tifo accanto al castello (non nel Mondo 7, dove è il boss)
+  await page.evaluate(() => window.__tdn.ui.setup(2));
+  await page.click('.js-go');
+  await tick(page, 500);
+  check(await page.evaluate(() => window.__tdn.live().friend), 'il Re amico accanto al castello');
+  await answerUntil(page, () => window.__tdn.state().phase === 'march', 8);
+  // Palloncino Regalo con il pezzo segreto
+  const ansTop = () => page.evaluate(() => Math.round(document.getElementById('answers').getBoundingClientRect().top));
+  const top0 = await ansTop();
+  await page.evaluate(() => window.__tdn.addEnemy({ gift: true, hp: 4, prize: 'segreto' }));
+  let up = false;
+  for (let i = 0; i < 150 && !up; i++) { await tick(page, 60); up = await page.evaluate(() => { const g = window.__tdn.state().enemies.find(e => e.gift); return !!g && g.x > 20 && g.y > 20 && g.x < 380; }); }
+  check(up, 'Palloncino Regalo in campo');
+  if (up) await shot(page, 'phone-regalo');
+  let opened = false;
+  for (let i = 0; i < 300 && !opened; i++) { await tick(page, 60); opened = !!(await page.evaluate(() => window.__tdn.seen().gift)); }
+  check(opened, 'Palloncino Regalo scoppiato e aperto');
+  await tick(page, 120);
+  if (opened) await shot(page, 'phone-regalo-aperto');
+  const sv = await page.evaluate(() => ({ skins: window.__tdn.save().skins.join(), eq: window.__tdn.save().equipped.join(), gifts: window.__tdn.save().totals.gifts, radio: document.getElementById('radio-text').textContent }));
+  check(/cannone-arcobaleno/.test(sv.skins) && /cannone-arcobaleno/.test(sv.eq) && sv.gifts === 1, 'pezzo segreto salvato e attivo: ' + sv.skins);
+  check(/Cannone arcobaleno/.test(sv.radio), 'la radio annuncia il pezzo segreto');
+  const top1 = await ansTop();
+  check(top1 === top0, 'i messaggi della radio non spostano i pulsanti risposta (' + top0 + ' → ' + top1 + ')');
+  check(await page.evaluate(() => { const r = document.getElementById('radio-text'); return r.scrollHeight <= r.clientHeight + 2 || getComputedStyle(r).webkitLineClamp === '2'; }), 'radio al massimo su due righe');
+  check(await answersClear(page), 'risposte libere con il Palloncino Regalo');
+  await page.click('.js-pause'); await page.click('#ov-pause .js-quit');
+  await page.click('#scr-home .js-garage');
+  await tick(page, 150);
+  check(await page.locator('#garage .item[data-id="cannone-arcobaleno"]').count() === 1, 'il Cannone arcobaleno compare nel Garage');
+  await page.locator('#garage .item[data-id="cannone-arcobaleno"]').scrollIntoViewIfNeeded();
+  await shot(page, 'phone-garage-segreto');
+  await page.click('#scr-garage .js-back');
+  // Mondo 7: niente Re amico (lì è il boss)
+  await page.evaluate(() => window.__tdn.ui.setup(7));
+  await page.click('.js-go');
+  await tick(page, 400);
+  check(!(await page.evaluate(() => window.__tdn.live().friend)), 'nel Mondo 7 il Re non è accanto al castello');
+  await page.click('.js-pause'); await page.click('#ov-pause .js-quit');
+  // Nuova avventura: due tocchi, si riparte dal Mondo 1, il resto resta
+  await page.click('.js-play');
+  await tick(page, 150);
+  check(!(await page.locator('#mondi-restart').isHidden()), 'pulsante "Nuova avventura" nei Mondi');
+  const before = await page.evaluate(() => { const s = window.__tdn.save(); return JSON.stringify({ owned: s.owned, skins: s.skins, bolts: s.bolts, medals: s.medals, perks: s.perks, popped: s.totals.popped }); });
+  await page.locator('#mondi-restart').scrollIntoViewIfNeeded();
+  await page.click('.js-restart-adv');
+  await tick(page, 100);
+  check(/Sicuro/.test(await page.locator('.js-restart-adv').textContent()) && await page.evaluate(() => window.__tdn.save().unlocked) === 7, 'primo tocco: chiede conferma, niente cambia');
+  await shot(page, 'phone-nuova-avventura-conferma');
+  await page.click('.js-restart-adv');
+  await tick(page, 250);
+  const after = await page.evaluate(() => { const s = window.__tdn.save(); return { keep: JSON.stringify({ owned: s.owned, skins: s.skins, bolts: s.bolts, medals: s.medals, perks: s.perks, popped: s.totals.popped }), unlocked: s.unlocked, run: s.run, adv: s.totals.adventures, stored: JSON.parse(localStorage.getItem('torri-dei-numeri-v1')).unlocked }; });
+  check(after.unlocked === 1 && after.stored === 1 && after.run === null && after.adv === 1, 'nuova avventura: si riparte dal Mondo 1 (salvato)');
+  check(after.keep === before, 'nuova avventura: torri, stili, bulloni, medaglie e statistiche restano');
+  check(await page.locator('.mondo-card.locked').count() === 6 && await page.evaluate(() => document.querySelector('.mondo-card').classList.contains('next')), 'mondi di nuovo da sbloccare, il Mondo 1 lampeggia');
+  check(await page.locator('#mondi-restart').isHidden(), 'dopo il reset il pulsante sparisce finché non si va avanti');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, 'phone-nuova-avventura');
+  await page.click('#scr-mondi .js-back');
+  check(await page.locator('#logo .flag-w').count() === 7, 'il castello della home tiene le bandierine');
   await ctx.close();
 }
 

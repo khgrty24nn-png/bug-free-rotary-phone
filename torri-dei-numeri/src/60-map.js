@@ -36,7 +36,9 @@ const MapView = (function () {
     return Rules.posAt(mp.path, 0);
   }
 
-  function build(el, m, skinList) {
+  // opts.friend: il Re dei Mostriciattoli, ormai amico, fa il tifo accanto al castello
+  let friendNode = null;
+  function build(el, m, skinList, opts) {
     svg = el; mondo = m; skins = skinList || [];
     mp = Rules.getMap(m); theme = mp.def.theme;
     svg.innerHTML = '';
@@ -110,6 +112,20 @@ const MapView = (function () {
     castleNode.innerHTML = Art.castle(0, 0, theme === 't-nuvole');
     castleNode._x = clamp(end.x, 26, 374); castleNode._y = clamp(end.y, 34, 278);
     castleNode.setAttribute('transform', `translate(${castleNode._x} ${castleNode._y})`);
+    friendNode = null;
+    if (opts && opts.friend) {
+      // il posto più libero accanto al castello: lontano da piazzole e percorso, dentro lo schermo
+      let fx = castleNode._x, fy = castleNode._y, best = -Infinity;
+      for (const [dx, dy] of [[-42, 6], [42, 6], [0, 42], [-36, 34], [36, 34], [-36, -26], [36, -26]]) {
+        const x = clamp(castleNode._x + dx, 18, 382), y = clamp(castleNode._y + dy, 26, 286);
+        const sp = Math.min.apply(null, mp.spots.map(o => Math.hypot(o.x - x, o.y - y)));
+        const score = Math.min(sp - 34, Rules.distToPath(mp.path, x, y) - 16);
+        if (score > best) { best = score; fx = x; fy = y; }
+      }
+      friendNode = svgEl('g', { class: 'friend', transform: `translate(${fx} ${fy}) scale(.95)` }, svg);
+      friendNode.innerHTML = `<g class="re-amico mega">${Art.friendInner()}</g>`;
+      friendNode._x = fx; friendNode._y = fy;
+    }
     L.proj = svgEl('g', {}, svg);
     L.fx = svgEl('g', {}, svg);
     L.top = svgEl('g', {}, svg);
@@ -166,7 +182,10 @@ const MapView = (function () {
     if (on) node._fl.setAttribute('transform', `rotate(${(t.ang * 180 / Math.PI).toFixed(0)})`);
   }
 
+  const GIFT_TXT = { turbo: 'TORRI TURBO!', bulloni: '+15 BULLONI!', soldato: 'SOLDATINO EXTRA!', segreto: 'PEZZO SEGRETO!' };
   function syncTowers(s, time) {
+    const turbo = s.turboT > 0;
+    if (L.towers._turbo !== turbo) { L.towers.classList.toggle('turbo', turbo); L.towers._turbo = turbo; }
     for (const t of s.towers) {
       let node = towerNodes[t.spot];
       const key = t.type + t.level + skins.join() + (t.type === 'caserma' ? s.look : '');
@@ -268,8 +287,8 @@ const MapView = (function () {
   }
 
   /* ---------- nemici ---------- */
-  function getEnemyNode(boss, zep, mega) {
-    let g = boss || zep ? null : freeEnemies.pop();
+  function getEnemyNode(boss, zep, mega, gift) {
+    let g = boss || zep || gift ? null : freeEnemies.pop();
     if (!g) {
       g = svgEl('g', {}, L.enemies);
       g._wob = null;
@@ -282,11 +301,11 @@ const MapView = (function () {
       g._barF = svgEl('rect', { x: -14, y: 1, width: 28, height: 3, rx: 1.5, fill: '#7dff9a' }, g._bar);
       g._wob = null; g._pup = null;
     } else {
-      g.innerHTML = mega ? Art.megaInner(skins) : Art.enemyInner(boss, skins);
+      g.innerHTML = mega ? Art.megaInner(skins) : gift ? Art.giftInner(skins) : Art.enemyInner(boss, skins);
       g._wob = g.querySelector('.e-wob');
       g._pup = g.querySelector('.e-pup');
     }
-    g._tier = -1; g._boss = boss; g._zep = zep; g._mega = mega; g._hit = 0; g._burn = 0; g._cls = ''; g._from = null;
+    g._tier = -1; g._boss = boss; g._zep = zep; g._mega = mega; g._gift = gift; g._hit = 0; g._burn = 0; g._cls = ''; g._from = null;
     g.style.display = '';
     return g;
   }
@@ -294,7 +313,7 @@ const MapView = (function () {
     const g = enemyNodes.get(id);
     if (!g) return;
     enemyNodes.delete(id);
-    if (g._zep) { g.remove(); return; }
+    if (g._zep || g._gift) { g.remove(); return; }
     if (g._mega) { g.remove(); if (megaBar) { megaBar.remove(); megaBar = null; } return; }
     if (g._boss) { g.remove(); if (bossBar) { bossBar.remove(); bossBar = null; } return; }
     g.style.display = 'none';
@@ -308,11 +327,11 @@ const MapView = (function () {
       alive.add(e.id);
       let g = enemyNodes.get(e.id);
       if (!g) {
-        g = getEnemyNode(e.boss, !!e.zep, !!e.mega); enemyNodes.set(e.id, g);
+        g = getEnemyNode(e.boss, !!e.zep, !!e.mega, !!e.gift); enemyNodes.set(e.id, g);
         const f = kidFrom.get(e.id);
         if (f) { kidFrom.delete(e.id); if (!REDUCED) { g._from = f; g._born = time; } }
       }
-      const k = e.mega ? 3.4 : e.boss ? 2.6 : 1;
+      const k = e.mega ? 3.4 : e.boss ? 2.6 : e.gift ? 1.15 : 1;
       let x = e.x, y = e.y, extra = '';
       if (g._from) {
         // figlio di Zeppelin: rotola fuori dal pallone verso il suo posto sul percorso
@@ -327,7 +346,7 @@ const MapView = (function () {
       g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k})${extra}`);
       const tier = e.boss ? 9 : Rules.tierOf(e.hp);
       const hit = g._hit > time;
-      const cls = (e.mega ? 'boss mega' : e.boss ? 'boss' : e.zep ? 'zep' : 'tier-' + tier) + (hit ? ' hit' : '') + (g._burn > time ? ' burn' : '');
+      const cls = (e.mega ? 'boss mega' : e.boss ? 'boss' : e.gift ? 'gift' : e.zep ? 'zep' : 'tier-' + tier) + (hit ? ' hit' : '') + (g._burn > time ? ' burn' : '');
       if (g._cls !== cls) { g.setAttribute('class', cls); g._cls = cls; }
       if (e.zep) {
         // segue la direzione del percorso; verso sinistra si specchia per non finire a testa in giù
@@ -524,6 +543,13 @@ const MapView = (function () {
   function fx(ev, s, time) {
     switch (ev.type) {
       case 'spawn': if (ev.kid) kidFrom.set(ev.id, { x: ev.fromX, y: ev.fromY }); break;
+      case 'gift': {
+        // il pacco si apre: anello d'oro, nastri e il nome del premio
+        ring(ev.x, ev.y, 6, 46, '#ffd23f', 0.6, 5);
+        floatText(clamp(ev.x, 80, 320), clamp(ev.y - 16, 24, 280), GIFT_TXT[ev.prize] || 'REGALO!', '#fff8b0', 15);
+        if (!REDUCED) for (let i = 0; i < 24; i++) shard(ev.x, ev.y, ['#ffd23f', '#ff4d6d', '#fff', '#e0283c'][i % 4], 120, 0.9);
+        break;
+      }
       case 'megaPhase': {
         // il Re chiama gli Zeppelin: anello d'oro attorno a lui e alla grotta
         ring(ev.x, ev.y, 20, 80, '#ffd23f', 0.7, 5);
@@ -599,6 +625,13 @@ const MapView = (function () {
       case 'splash': ring(ev.x, ev.y, 4, ev.r, '#e0c49a', 0.35, 4); if (!REDUCED) for (let i = 0; i < 5; i++) shard(ev.x, ev.y, '#8a6a4a', 70, 0.4); break;
       case 'leak': {
         const g = enemyNodes.get(ev.id);
+        if (ev.gift) {
+          // il regalo non entra nel castello: vola via salutando, niente cuori persi
+          if (g) releaseEnemy(ev.id);
+          if (!REDUCED) balloonUp(castleNode._x, castleNode._y - 10, '#ffd23f', 1.4);
+          floatText(castleNode._x, castleNode._y - 30, 'Ciao!', '#fff8b0', 14);
+          break;
+        }
         ghost(castleNode._x, castleNode._y - 6, ev.boss || ev.zep ? 24 : 10, ev.boss ? '#ff5fb0' : ev.zep ? '#9fb6dd' : '#bbb', 0.8, true);
         floatText(castleNode._x, castleNode._y - 30, '−' + (ev.cost || 1) + ' ♥', '#ff8aa0', 14);
         shakeCastle();
@@ -663,7 +696,8 @@ const MapView = (function () {
   }
 
   function setSkins(list) { skins = list || []; }
-  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length, flames: flameCount, chains: L.top ? L.top.querySelectorAll('.chain').length : 0, megaBar: !!megaBar,
+  function cheer(name) { if (friendNode) floatText(friendNode._x, friendNode._y - 22, 'Forza ' + name + '!', '#fff8b0', 11); }
+  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length, flames: flameCount, chains: L.top ? L.top.querySelectorAll('.chain').length : 0, megaBar: !!megaBar, friend: !!friendNode,
     units: L.units ? L.units.querySelectorAll('.unit').length : 0, strikes: strikeCount }; }
 
   // anteprima piccola della mappa (schermata mondi)
@@ -683,5 +717,5 @@ const MapView = (function () {
       t.spots.map(s => `<circle cx="${s.x}" cy="${s.y}" r="20" style="fill:var(--stone);stroke:var(--stone-edge)" stroke-width="4"/>`).join('') + '</svg>';
   }
 
-  return { build, render, fx, bombAt, clearDynamic, setSkins, liveCounts, thumb, castlePos: () => castleNode ? { x: castleNode._x, y: castleNode._y } : null };
+  return { build, render, fx, bombAt, clearDynamic, setSkins, cheer, liveCounts, thumb, castlePos: () => castleNode ? { x: castleNode._x, y: castleNode._y } : null };
 })();

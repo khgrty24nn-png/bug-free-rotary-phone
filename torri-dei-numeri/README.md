@@ -24,6 +24,8 @@ Il file da giocare è **`dist/torri-dei-numeri.html`**: è un frammento HTML pro
 Vincere un mondo sblocca il successivo; vincere il Mondo 7 fa diventare **Campione delle Torri**. I bulloni guadagnati si spendono nel **Garage** (Catapulta, Mago, Lanciafiamme, Torre Tesla, Caserma con cavalieri o astronauti, aiuti di partenza, stili).
 Prima di ogni mondo si sceglie **la squadra**: fino a 4 torri da portare in battaglia.
 La pagina **Per papà** mostra la precisione per argomento, per tabellina e le tabelline da ripassare.
+Ogni tanto passa un **Palloncino Regalo** con un premio a sorpresa; il castello della home cresce a ogni mondo vinto;
+con **Nuova avventura** (pagina Mondi) si riparte dal Mondo 1 tenendo torri, stili, bulloni e medaglie.
 
 ## Sviluppo
 

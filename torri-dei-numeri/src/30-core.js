@@ -53,7 +53,7 @@ const DEFAULT_SAVE = {
   medals: {},                  // { "1": 3 } miglior medaglia per mondo (1 bronzo, 2 argento, 3 oro)
   stats: {},                   // { topic: { ok, ko } } per papà
   facts: {},                   // { "7x8": { ok, ko } } tabelline
-  totals: { popped: 0, bosses: 0, megas: 0, right: 0, answers: 0, waves: 0, built: 0 },
+  totals: { popped: 0, bosses: 0, megas: 0, gifts: 0, adventures: 0, right: 0, answers: 0, waves: 0, built: 0 },
   settings: { tables: ALL_TABLES.slice(), sound: true, fast: false },
   run: null                    // partita in corso { mondo, snap, bolts }
 };

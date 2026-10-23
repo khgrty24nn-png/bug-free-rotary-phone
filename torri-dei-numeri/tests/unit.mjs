@@ -416,5 +416,70 @@ ok(C.LOOKS.cavalieri.reach < C.LOOKS.astronauti.reach && C.LOOKS.cavalieri.dmg >
   ok(me && Math.abs(me.speed - C.ENEMY_SPEED * C.MEGA_SPEED_MUL) < 1e-9 && Rules.bulk(me) === C.MEGA_BULK, 'Re lento e grosso');
 }
 
+// 9. Palloncino Regalo (v1.4)
+{
+  let perWave = true, perWorld = [];
+  for (let m = 1; m <= 7; m++) {
+    let n = 0;
+    for (let w = 1; w <= 10; w++) {
+      const g = Rules.waveSpec(m, w).enemies.filter(e => e.gift).length;
+      if (g > 1 || (g && (w === 1 || Rules.isBossWave(w)))) perWave = false;
+      if (g !== (Rules.isGiftWave(m, w) ? 1 : 0)) perWave = false;
+      n += g;
+    }
+    perWorld.push(n);
+  }
+  ok(perWave && perWorld.every(n => n >= 2 && n <= 3), 'regalo: al massimo uno per ondata, 2–3 per mondo, mai prima ondata né boss (' + perWorld.join(',') + ')');
+  // arriva al castello: vola via, nessun cuore perso
+  const mp = Rules.getMap(2);
+  const s1 = arena(2, []); s1.queue = [{ at: 1e9, hp: 1 }];
+  const pe = Rules.posAt(mp.path, mp.path.total - 0.01);
+  s1.enemies.push({ id: s1.nextId++, hp: 9, maxHp: 9, d: mp.path.total - 0.01, x: pe.x, y: pe.y, ang: 0, speed: 30, boss: false, gift: true, pending: 0, alive: true });
+  const h0 = s1.hearts, ev1 = [];
+  Rules.step(s1, 0.05, ev1);
+  ok(s1.hearts === h0 && ev1.some(e => e.type === 'leak' && e.gift && e.cost === 0), 'regalo nel castello: niente cuori persi');
+  // premi: scoppiandolo si apre il premio giusto
+  const pop = (owned, prize, extra) => {
+    const s = Rules.newRun(2, Object.assign({ owned }, extra || {})); Rules.beginWave(s, []);
+    s.phase = 'march'; s.queue = [{ at: 1e9, hp: 1 }]; s.spotsOpen = 8;
+    const p = Rules.posAt(mp.path, 200);
+    s.enemies.push({ id: s.nextId++, hp: 1, maxHp: 1, d: 200, x: p.x, y: p.y, ang: 0, speed: 0, boss: false, gift: true, prize, pending: 0, alive: true });
+    const ev = []; s.superMeter = C.SUPER_MAX; Rules.useSuper(s, ev);
+    return { s, g: ev.find(e => e.type === 'gift') };
+  };
+  const b = pop(['cannone'], 'bulloni');
+  ok(b.g && b.g.prize === 'bulloni' && b.s.boltsRun === C.GIFT_BOLTS, 'premio: +15 bulloni');
+  const t = pop(['cannone'], 'turbo');
+  ok(t.g.prize === 'turbo' && t.s.turboT === C.GIFT_TURBO_T, 'premio: torri turbo');
+  // turbo: un Cannone spara il doppio dei colpi
+  const shots = turbo => {
+    const s = arena(1, [[Rules.getMap(1).order[0], 'cannone', 1]]); s.queue = [{ at: 1e9, hp: 1 }];
+    const d0 = firstInRange(1, Rules.getMap(1).order[0], 70);
+    put(s, d0 + 30, { hp: 1e6, maxHp: 1e6 });
+    if (turbo) s.turboT = 100;
+    const ev = []; for (let k = 0; k < 4 * 60; k++) Rules.step(s, 1 / 60, ev);
+    return ev.filter(e => e.type === 'fire').length;
+  };
+  const n1 = shots(false), n2 = shots(true);
+  ok(n2 >= 2 * n1 - 2 && n2 <= 2 * n1 && n1 > 0, 'turbo: il doppio dei colpi (' + n1 + ' → ' + n2 + ')');
+  // il soldatino extra solo con la Caserma, e resta dopo Riprova
+  ok(Rules.giftPool(Rules.newRun(2, { owned: ['cannone'] })).indexOf('soldato') < 0, 'niente soldatino extra senza Caserma');
+  const so = pop(['cannone', 'caserma'], 'soldato');
+  ok(so.g.prize === 'soldato' && so.s.extraUnit, 'premio: soldatino extra');
+  const sp = Rules.getMap(2).order[0];
+  so.s.towers = [{ spot: sp, type: 'caserma', level: 2, cd: 0, ang: 0 }];
+  Rules.step(so.s, 1e-4, []);
+  ok(so.s.towers[0].units.length === 4, 'Caserma livello 2 con il regalo: 4 soldatini');
+  Rules.beginWave(so.s, []); so.s.hearts = 0; so.s.phase = 'over'; Rules.retryWave(so.s, []);
+  ok(so.s.extraUnit, 'il soldatino extra resta dopo Riprova');
+  // il pezzo segreto solo se non ce l'ha già
+  ok(Rules.giftPool(Rules.newRun(2, { hasSecret: true })).indexOf('segreto') < 0, 'niente pezzo segreto se già trovato');
+  const se = pop(['cannone'], 'segreto');
+  ok(se.g.prize === 'segreto' && se.s.hasSecret && Rules.giftPool(se.s).indexOf('segreto') < 0, 'premio: pezzo segreto, una volta sola');
+  // un premio che non ha senso viene sostituito
+  const bad = pop(['cannone'], 'soldato');
+  ok(bad.g.prize !== 'soldato', 'premio impossibile sostituito: ' + bad.g.prize);
+}
+
 if (fails) { console.log(`\n${fails} test falliti`); process.exit(1); }
 console.log('\nunit OK');

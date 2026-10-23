@@ -25,6 +25,7 @@ const Game = (function () {
     return {
       owned: teamFor(SAVE),
       look: SAVE.caserma,
+      hasSecret: SAVE.skins.indexOf('cannone-arcobaleno') >= 0,
       bonusHearts: hasPerk('cuori') ? 2 : 0,
       freeTower: hasPerk('torre'),
       superStart: hasPerk('super') ? Math.floor(C.SUPER_MAX / 2) : 0
@@ -39,7 +40,7 @@ const Game = (function () {
     const scr = $('#scr-game');
     scr.className = 'screen game ' + Rules.MAPS[m - 1].theme;
     MapView.setSkins(SAVE.equipped);
-    MapView.build($('#map'), m, SAVE.equipped);
+    MapView.build($('#map'), m, SAVE.equipped, { friend: SAVE.totals.megas >= 1 && !C.MONDI[m - 1].mega });
     if (resume && SAVE.run && SAVE.run.mondo === m) {
       s = Rules.resumeRun(m, SAVE.run.snap, runOpts());
       onWave({ wave: s.wave, boss: s.waveBoss });
@@ -146,16 +147,32 @@ const Game = (function () {
         case 'chain': Snd.shot('chain'); break;
         case 'strike': Snd.shot(e.look === 'astronauti' ? 'ray' : 'sword'); break;
         case 'flame': if (e.n) Snd.flame(); break;
+        case 'gift':
+          SAVE.totals.gifts++;
+          Snd.upgrade(); Snd.coin();
+          if (e.prize === 'segreto' && SAVE.skins.indexOf('cannone-arcobaleno') < 0) {
+            // pezzo segreto: il Cannone arcobaleno, subito addosso ai cannoni in campo
+            SAVE.skins.push('cannone-arcobaleno'); SAVE.equipped.push('cannone-arcobaleno');
+            MapView.setSkins(SAVE.equipped); box_reset_chips();
+          }
+          radio({ turbo: 'Palloncino Regalo: TORRI TURBO! Per 10 secondi sparano il doppio!',
+            bulloni: 'Palloncino Regalo: +' + e.bolts + ' bulloni!',
+            soldato: 'Palloncino Regalo: un soldatino in più esce da ogni Caserma!',
+            segreto: 'PEZZO SEGRETO! Il Cannone arcobaleno è tuo: lo trovi nel Garage.' }[e.prize] || 'Palloncino Regalo!');
+          persist();
+          break;
         case 'megaPhase':
           Snd.trumpet();
           radio('Il Re chiama gli Zeppelin dalla grotta! Le torri sono pronte.');
           break;
         case 'spawn':
+          if (e.gift) radio('Arriva un Palloncino Regalo! Scoppialo per aprire il pacco.');
           if (e.mega) radio('Ecco il Re dei Mostriciattoli! È lentissimo: rispondi e rinforza le torri.');
           if (e.zep && !zepSeen && !e.megaKid) { zepSeen = true; radio('Arriva uno Zeppelin! È lento ma robusto: dentro ci sono altri mostriciattoli.'); }
           break;
         case 'splash': Snd.splash(); break;
         case 'leak':
+          if (e.gift) { radio('Il Palloncino Regalo è volato via. Ne arriverà un altro!'); break; }
           Snd.leak();
           radio(e.mega ? 'Il Re è entrato nel castello: −' + e.cost + ' cuori. Niente paura, si continua!'
             : e.boss ? 'Il boss è entrato nel castello! −' + e.cost + ' cuori' : e.zep ? 'Uno Zeppelin è entrato nel castello! −' + e.cost + ' cuori' : 'Un mostriciattolo è entrato nel castello!');
@@ -187,7 +204,7 @@ const Game = (function () {
     chip.textContent = 'Ondata ' + e.wave + '/' + C.WAVES;
     chip.classList.toggle('boss', !!e.boss);
     // anteprima dei nemici in arrivo (pallini colorati)
-    const dots = s.queue.slice(0, 40).map(qe => `<i style="background:${qe.mega ? '#b06bff' : qe.boss ? '#ff5fb0' : qe.zep ? '#7f9cc9' : ['#4cd964', '#3e9bff', '#ff4d4d', '#a55cff', '#ffc21a'][Rules.tierOf(qe.hp)]};${qe.boss ? 'width:22px;height:22px' : qe.zep ? 'width:24px;height:12px;border-radius:6px' : ''}"></i>`).join('');
+    const dots = s.queue.slice(0, 40).map(qe => `<i style="background:${qe.gift ? '#ffd23f;box-shadow:0 0 0 2px #e0283c' : qe.mega ? '#b06bff' : qe.boss ? '#ff5fb0' : qe.zep ? '#7f9cc9' : ['#4cd964', '#3e9bff', '#ff4d4d', '#a55cff', '#ffc21a'][Rules.tierOf(qe.hp)]};${qe.boss ? 'width:22px;height:22px' : qe.zep ? 'width:24px;height:12px;border-radius:6px' : ''}"></i>`).join('');
     const extra = s.waveRetries ? ' (+' + C.RETRY_BONUS * s.waveRetries + ' per la Riprova!)' : '';
     if (s.waveMega) {
       // gran finale: banner grande e fanfara
@@ -197,6 +214,7 @@ const Game = (function () {
       banner(e.boss ? 'Arriva il BOSS!' : 'Ondata ' + e.wave + '!', 'Rispondi a ' + s.buildLeft + ' domande per preparare le torri' + extra, !!e.boss, 2.6, dots);
       if (e.boss) Snd.fanfare(); else Snd.trumpet();
     }
+    if (e.wave % 3 === 1) later(0.8, () => MapView.cheer(SAVE.name));
     radio('Preparazione: ' + s.buildLeft + (s.buildLeft === 1 ? ' risposta giusta' : ' risposte giuste') + ', poi si parte!');
     SAVE.run = { mondo, snap: Rules.clone(s.snap) };
     persist();
@@ -219,9 +237,11 @@ const Game = (function () {
     shownHearts = s.hearts;
   }
 
+  // i chip vanno ridisegnati quando cambia uno stile (pezzo segreto trovato in partita)
+  function box_reset_chips() { const box = $('#type-chips'); box._k = ''; renderChips(); }
   function renderChips() {
     const box = $('#type-chips');
-    const want = s.owned.join() + s.look;
+    const want = s.owned.join() + s.look + SAVE.equipped.join();
     if (box._k !== want) {
       box._k = want;
       box.innerHTML = '';

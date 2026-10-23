@@ -21,7 +21,7 @@ src/80-result.js     Results: vittoria/medaglia, "Riprova", Campione delle Torri
 src/85-ui.js         UI: home, mondi, setup, garage (SHOP), trofei (BADGES), papà
 src/90-boot.js       avvio + API di test (solo se window.__TDN_TEST__ === true)
 tests/unit.mjs       mappe, 18.000 domande generate, regole base (node, niente browser)
-tests/play.mjs       Playwright: gioca davvero, screenshot in tests/screens/ (anche phone-tesla/-flame/-zeppelin, phone-cavalieri/-astronauti, phone-mondo7, phone-megaboss, phone-campione), migrazioni, no-storage
+tests/play.mjs       Playwright: gioca davvero, screenshot in tests/screens/ (anche phone-tesla/-flame/-zeppelin, phone-cavalieri/-astronauti, phone-mondo7, phone-megaboss, phone-campione, phone-regalo, phone-home-campione, phone-nuova-avventura), migrazioni, no-storage
 tests/sim.mjs        simulazione di bilanciamento sulle regole vere
 tests/maps.mjs       controllo geometria piazzole/percorso
 ```
@@ -76,6 +76,22 @@ Tutti i `.js` finiscono in **una sola IIFE strict** (ordine = nome file). Niente
   Aspetto `s.look` (da `newRun(m, { look })`, = `SAVE.caserma`): `cavalieri` (reach 19, danno ×1,3, arco della spada)
   o `astronauti` (reach 45, danno ×0,78, raggio dalla pistola `Art.UNIT_GUN`). MapView: `L.units` sopra i nemici, bandierina al rally,
   gambe alternate/respiro solo senza `REDUCED`, archi e raggi riusati (`freeArcs`/`freeBeams`).
+- **Palloncino Regalo** (`e.gift`, v1.4): `isGiftWave(m, w)` = al massimo uno per ondata, 2–3 per mondo, mai ondata 1 né boss;
+  vita `GIFT_HP`×media, velocità ×`GIFT_SPEED_MUL`. Se entra nel castello costo 0 (`leak.gift`, vola via). Scoppiato →
+  `openGift()`: premio a rotazione tra `giftPool(s)` (turbo, bulloni, soldato solo con la Caserma in squadra e se non già preso,
+  segreto solo se `!s.hasSecret` = `newRun({ hasSecret })`). `turbo` → `s.turboT` 10 s: torri e soldatini ricaricano ×2
+  (`#map .turbo` sulle torri); `soldato` → `s.extraUnit` (salvato nello snapshot: resta dopo Riprova/Continua; 4° posto in `SLOTS`);
+  `segreto` → Game aggiunge lo stile `cannone-arcobaleno` (voce `secret` nello SHOP, visibile solo se posseduto).
+  Evento `gift` {prize, x, y, bolts}; `q.prize` forza il premio (test). Contatore `SAVE.totals.gifts`, trofeo b10.
+- **Home che cresce**: `Art.logo({ medals, friend, name })` (ridisegnato in `UI.home()`): festone con una bandierina per mondo
+  vinto (`.flag-w`, dorata con l'oro), castello d'oro + `friendInner()` (il Re amico, `.re-amico`, ondeggia) con fumetto
+  "Forza <nome>!" se `SAVE.totals.megas ≥ 1`. In partita `MapView.build(..., { friend })` lo mette nel posto più libero
+  accanto al castello (non nel Mondo 7) e `MapView.cheer(nome)` ogni 3 ondate. `live().friend` per i test.
+- **Nuova avventura** (pagina Mondi, `renderRestart()`): due tocchi → `unlocked = 1`, `run = null`, `totals.adventures++`.
+  Tutto il resto resta (torri, stili, aiuti, bulloni, medaglie, trofei, statistiche). Il "prossimo mondo" che lampeggia è
+  il primo aperto senza medaglia, altrimenti (in una nuova avventura) l'ultimo aperto.
+- Radio: `.infobar` ad altezza fissa e `#radio-text` al massimo su 2 righe (line-clamp): i messaggi non spostano le risposte.
+  Tenere i messaggi sotto ~70 caratteri.
 - **Squadra**: nel setup Filippo sceglie fino a `C.TEAM_MAX`=4 torri possedute (`SAVE.team`, `teamFor()`/`cleanTeam()` in 30-core).
   `Rules.newRun(m, { owned: squadra })`: rotazione e chip solo con quelle (il Cannone non è più obbligatorio).
 - **Zeppelin** (`e.zep`): da `waveSpec`/`zepCount()`, mai ondate 1–3 né boss; Mondo 1 solo ondate 8 (1) e 9 (2).

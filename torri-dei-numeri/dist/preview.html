@@ -83,6 +83,9 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .home-top { width: 100%; display: flex; justify-content: space-between; align-items: center; }
 .logo { width: 260px; max-width: 80%; height: 170px; margin-top: 4px; }
 .logo svg { width: 100%; height: 100%; overflow: visible; }
+.re-amico { animation: sway 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes sway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+.re-fumetto { animation: blink 4s infinite; }
 .title { font-size: 34px; line-height: 1.05; color: var(--yellow); text-shadow: 0 4px 0 var(--orange-d), 0 8px 18px rgba(0,0,0,.4); margin-top: 4px; }
 .title span { color: #fff; font-size: 30px; text-shadow: 0 4px 0 #0b2a5c, 0 8px 18px rgba(0,0,0,.4); }
 .hello { color: var(--muted); margin: 12px 0 18px; font-size: 16px; }
@@ -113,6 +116,9 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .mondo-card.finale .fin { font: 400 12px var(--disp); color: #fff; background: rgba(255,210,63,.25); border: 1px solid #ffd23f; border-radius: 8px; padding: 2px 6px; align-self: flex-start; }
 .mondo-card.finale .lock { right: auto; width: 46%; }
 .mondo-card.finale.next { outline-color: #fff3b0; }
+.restart { margin: 22px auto 0; max-width: 420px; text-align: center; display: flex; flex-direction: column; gap: 6px; }
+.restart p { margin: 0; font-size: 13px; color: var(--muted); }
+.restart .btn.armed { border-color: var(--yellow); color: var(--yellow); }
 @keyframes glow { 50% { box-shadow: 0 5px 0 #071a3a, 0 0 24px rgba(255,210,63,.6); } }
 
 /* ============ setup ============ */
@@ -174,6 +180,10 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 
 .radio { flex: 1 1 auto; min-width: 0; display: flex; gap: 6px; align-items: center; background: rgba(0,0,0,.3); border-radius: 10px; padding: 4px 8px; font-size: 13px; line-height: 1.2; font-weight: 600; min-height: 36px; }
 .radio .ico-radio { width: 18px; height: 18px; }
+/* altezza fissa (due righe) e testo mai oltre le due righe: cambiare messaggio non sposta mai i pulsanti risposta */
+.infobar { height: 42px; min-height: 42px; }
+.radio { min-height: 0; }
+#radio-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .radio.new { animation: radioIn .3s; }
 @keyframes radioIn { 0% { transform: translateY(8px); opacity: .3; } }
 
@@ -345,6 +355,9 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .tier-3 .e-body { fill: #a55cff; } .tier-4 .e-body { fill: #ffc21a; }
 .boss .e-body { fill: #ff5fb0; }
 .mega .e-body { fill: #a55cff; }
+.gift .e-body { fill: #ffd23f; stroke: #b8860b; }
+#map .gift .g-star { animation: blink 1.1s infinite; }
+#map .turbo { filter: drop-shadow(0 0 3px #ffd23f) drop-shadow(0 0 6px rgba(255,140,26,.8)); }
 .t-spazio .tier-0 .e-body { fill: #6bffb0; }
 
 /* ============ desktop: mappa e domande affiancate ============ */
@@ -593,7 +606,7 @@ const DEFAULT_SAVE = {
   medals: {},                  // { "1": 3 } miglior medaglia per mondo (1 bronzo, 2 argento, 3 oro)
   stats: {},                   // { topic: { ok, ko } } per papà
   facts: {},                   // { "7x8": { ok, ko } } tabelline
-  totals: { popped: 0, bosses: 0, megas: 0, right: 0, answers: 0, waves: 0, built: 0 },
+  totals: { popped: 0, bosses: 0, megas: 0, gifts: 0, adventures: 0, right: 0, answers: 0, waves: 0, built: 0 },
   settings: { tables: ALL_TABLES.slice(), sound: true, fast: false },
   run: null                    // partita in corso { mondo, snap, bolts }
 };
@@ -770,7 +783,10 @@ const Rules = (function () {
     // Mega-Boss "Il Re dei Mostriciattoli" (ondata 10 dei mondi con mega: true): enorme, lento, a 66% e 33%
     // di vita libera MEGA_ZEPS Zeppelin. Se entra nel castello costa MEGA_LEAK cuori (mai tutto in una volta).
     MEGA_LEAK: 5, MEGA_SPEED_MUL: 0.42, MEGA_HP_MUL: 1.6, MEGA_PHASES: [0.66, 0.33], MEGA_ZEPS: 2, MEGA_BULK: 26, MEGA_ZEP_GAP: 26,
-    MEGA_ZEP_HP: 1, MEGA_ZEP_KIDS: 4,     // Zeppelin delle fasi: vita = MEGA_ZEP_HP × media dell'ondata, figli più leggeri
+    MEGA_ZEP_HP: 1, MEGA_ZEP_KIDS: 4,
+    // Palloncino Regalo: d'oro col fiocco, al massimo uno per ondata (isGiftWave), un po' più veloce.
+    // Scoppiato apre un premio; se arriva al castello vola via senza togliere cuori.
+    GIFT_HP: 1.0, GIFT_SPEED_MUL: 1.3, GIFT_TURBO_T: 10, GIFT_BOLTS: 15,     // Zeppelin delle fasi: vita = MEGA_ZEP_HP × media dell'ondata, figli più leggeri
     ENEMY_SPEED: 30,                   // unità al secondo, costante
     BOSS_SPEED_MUL: 0.6,
     MAX_LIVE: 40,                      // nemici in coda che entrano insieme (i figli degli Zeppelin non contano)
@@ -987,8 +1003,16 @@ const Rules = (function () {
       for (let k = 0; k < z; k++) list.push({ at: (n0 * gap) * (k + 1) / (z + 1) + 0.3, hp: zhp, boss: false, zep: true, kids, kidHp: Math.max(1, Math.round(lo * C.ZEP_KID_HP)) });
       list.sort((a, b) => a.at - b.at);
     }
+    // il Palloncino Regalo, a metà ondata
+    if (isGiftWave(mondo, w)) {
+      list.push({ at: n0 * gap * 0.55 + 0.15, hp: Math.max(3, Math.round(avg * C.GIFT_HP)), boss: false, gift: true });
+      list.sort((a, b) => a.at - b.at);
+    }
     return { enemies: list, boss: false };
   }
+
+  // ondate con il Palloncino Regalo: 2–3 per mondo, mai nella prima né in quelle dei boss
+  function isGiftWave(mondo, w) { return w >= 2 && !isBossWave(w) && (w + mondo) % 3 === 0; }
 
   function isMegaWave(mondo, w) { return w === C.WAVES && !!(C.MONDI[mondo - 1] && C.MONDI[mondo - 1].mega); }
 
@@ -1018,7 +1042,8 @@ const Rules = (function () {
       owned: C.TOWER_ORDER.filter(t => owned.indexOf(t) >= 0).slice(0, C.TEAM_MAX),
       nextType: 'cannone', towers: [], energy: 0, superMeter: opts.superStart || 0,
       surplus: 0, enemies: [], projectiles: [], queue: [], waveT: 0, t: 0,
-      buildLeft: 0, spotsOpen: 0, nextId: 1, boltsRun: 0, snap: null, retries: 0, born: []
+      buildLeft: 0, spotsOpen: 0, nextId: 1, boltsRun: 0, snap: null, retries: 0, born: [],
+      giftsGot: 0, turboT: 0, extraUnit: false, hasSecret: !!opts.hasSecret
     };
     s.nextType = s.owned[0];
     s.look = C.LOOKS[opts.look] ? opts.look : 'cavalieri';
@@ -1033,7 +1058,8 @@ const Rules = (function () {
 
   function persistentPart(s) {
     return clone({ wave: s.wave, hearts: s.hearts, maxHearts: s.maxHearts, towers: s.towers.map(t => ({ spot: t.spot, type: t.type, level: t.level })),
-      energy: s.energy, superMeter: s.superMeter, surplus: s.surplus, nextType: s.nextType, owned: s.owned, retries: s.retries, waveRetries: s.waveRetries || 0 });
+      energy: s.energy, superMeter: s.superMeter, surplus: s.surplus, nextType: s.nextType, owned: s.owned, retries: s.retries, waveRetries: s.waveRetries || 0,
+      giftsGot: s.giftsGot || 0, extraUnit: !!s.extraUnit });
   }
 
   function beginWave(s, ev) {
@@ -1071,6 +1097,7 @@ const Rules = (function () {
   function restore(s, snap) {
     s.wave = snap.wave; s.hearts = snap.hearts; s.maxHearts = snap.maxHearts;
     s.towers = snap.towers.map(t => Object.assign(mkTower(t.spot, t.type), { level: t.level }));
+    s.giftsGot = snap.giftsGot || 0; s.extraUnit = !!snap.extraUnit; s.turboT = 0;
     s.energy = snap.energy; s.superMeter = snap.superMeter; s.surplus = snap.surplus;
     s.nextType = snap.nextType; s.retries = snap.retries || 0; s.waveRetries = snap.waveRetries || 0;
     if (snap.owned) s.owned = snap.owned.slice();
@@ -1179,6 +1206,7 @@ const Rules = (function () {
     const p = posAt(mp.path, d);
     const mul = q.mega ? C.MEGA_SPEED_MUL : q.boss ? C.BOSS_SPEED_MUL : q.zep ? C.ZEP_SPEED_MUL : 1;
     const e = { id: s.nextId++, hp: q.hp, maxHp: q.hp, d, x: p.x, y: p.y, ang: p.ang, speed: C.ENEMY_SPEED * mul, boss: !!q.boss, pending: 0, alive: true };
+    if (q.gift) { e.gift = true; e.speed = C.ENEMY_SPEED * C.GIFT_SPEED_MUL; e.prize = q.prize || null; }
     if (q.mega) { e.mega = true; e.phase = 0; e.zepSpec = q.zep; }
     else if (q.zep) { e.zep = true; e.kids = q.kids; e.kidHp = q.kidHp; }
     return e;
@@ -1198,8 +1226,9 @@ const Rules = (function () {
       const bolts = e.mega ? C.BOLTS.mega : e.boss ? C.BOLTS.boss : 0;
       s.boltsRun += bolts;
       if (e.mega) s.megaBeaten = true;   // il finale si può vincere anche se il Re entra nel castello
-      ev && ev.push({ type: 'pop', x: p.x, y: p.y, tier: before, boss: e.boss, mega: !!e.mega, zep: !!e.zep, id: e.id, bolts });
+      ev && ev.push({ type: 'pop', x: p.x, y: p.y, tier: before, boss: e.boss, mega: !!e.mega, zep: !!e.zep, gift: !!e.gift, id: e.id, bolts });
       if (e.zep) releaseKids(s, e, ev);
+      if (e.gift) openGift(s, e, ev);
       return;
     }
     if (e.mega) megaPhases(s, e, ev);
@@ -1239,6 +1268,26 @@ const Rules = (function () {
       }
       ev && ev.push({ type: 'megaPhase', phase: e.phase, x: e.x, y: e.y, id: e.id, n: C.MEGA_ZEPS });
     }
+  }
+
+  // premi del Palloncino Regalo: a rotazione tra quelli che hanno senso in questa partita
+  // (il soldatino extra solo con la Caserma in squadra, il pezzo segreto solo se non ce l'ha già)
+  function giftPool(s) {
+    const pool = ['turbo', 'bulloni'];
+    if (s.owned.indexOf('caserma') >= 0 && !s.extraUnit) pool.push('soldato');
+    if (!s.hasSecret) pool.push('segreto');
+    return pool;
+  }
+  function openGift(s, e, ev) {
+    const pool = giftPool(s);
+    const prize = e.prize && pool.indexOf(e.prize) >= 0 ? e.prize : pool[(s.mondo * 3 + s.wave + s.giftsGot) % pool.length];
+    s.giftsGot++;
+    let bolts = 0;
+    if (prize === 'turbo') s.turboT = C.GIFT_TURBO_T;
+    else if (prize === 'bulloni') { bolts = C.GIFT_BOLTS; s.boltsRun += bolts; }
+    else if (prize === 'soldato') s.extraUnit = true;
+    else if (prize === 'segreto') s.hasSecret = true;
+    ev && ev.push({ type: 'gift', prize, x: e.x, y: e.y, bolts });
   }
 
   function cleanup(s) {
@@ -1314,7 +1363,7 @@ const Rules = (function () {
   }
 
   // posto del soldatino i attorno al rally: due affiancati, il terzo un passo verso i mostri
-  const SLOTS = [[0, -8], [0, 8], [-11, 0]];
+  const SLOTS = [[0, -8], [0, 8], [-11, 0], [11, 0]];   // il quarto è il soldatino extra del Palloncino Regalo
   function unitSlot(rp, i) {
     const [a, b] = SLOTS[i % SLOTS.length];
     const c = Math.cos(rp.ang), sn = Math.sin(rp.ang);
@@ -1325,7 +1374,7 @@ const Rules = (function () {
   function ensureUnits(s, t, L, mp, ev) {
     if (!t.units) t.units = [];
     const sp = mp.spots[t.spot];
-    while (t.units.length < L.units) {
+    while (t.units.length < L.units + (s.extraUnit ? 1 : 0)) {
       const i = t.units.length;
       t.units.push({ i, x: sp.x, y: sp.y + C.UNIT_DOOR, cd: 0, walk: true, face: 1, bump: 0 });
       ev && ev.push({ type: 'unitOut', spot: t.spot, i });
@@ -1349,7 +1398,7 @@ const Rules = (function () {
       u.walk = dist > stepLen;
       if (u.bump > 0) u.bump = Math.max(0, u.bump - dt);
       if (!fight) continue;
-      u.cd -= dt;
+      u.cd -= dt * (s.turboT > 0 ? 2 : 1);
       let best = null, bd = Infinity;
       for (const e of s.enemies) {
         if (!e.alive || !onScreen(e)) continue;
@@ -1414,6 +1463,7 @@ const Rules = (function () {
     if (s.phase !== 'march') return;
     const mp = getMap(s.mondo);
     s.t += dt; s.waveT += dt;
+    if (s.turboT > 0) s.turboT = Math.max(0, s.turboT - dt);
     // nascita
     let live = 0;
     for (const e of s.enemies) if (e.alive) live++;
@@ -1431,16 +1481,16 @@ const Rules = (function () {
       e.x = p.x; e.y = p.y; e.ang = p.ang;
       if (e.d >= mp.path.total) {
         e.alive = false;
-        const cost = e.mega ? C.MEGA_LEAK : e.boss ? C.BOSS_LEAK : e.zep ? C.ZEP_LEAK : 1;
+        const cost = e.gift ? 0 : e.mega ? C.MEGA_LEAK : e.boss ? C.BOSS_LEAK : e.zep ? C.ZEP_LEAK : 1;
         s.hearts = Math.max(0, s.hearts - cost);
-        ev && ev.push({ type: 'leak', id: e.id, boss: e.boss, mega: !!e.mega, zep: !!e.zep, cost });
+        ev && ev.push({ type: 'leak', id: e.id, boss: e.boss, mega: !!e.mega, zep: !!e.zep, gift: !!e.gift, cost });
       }
     }
     // torri
     for (const t of s.towers) {
       const def = C.TOWERS[t.type], L = def.levels[t.level - 1];
       if (def.kind === 'units') { unitsTick(s, t, L, mp, dt, ev, true); continue; }
-      t.cd -= dt;
+      t.cd -= dt * (s.turboT > 0 ? 2 : 1);   // Torri turbo (premio): ricaricano al doppio
       const e = findTarget(s, t, L, mp);
       if (!e) { if (t.cd < 0) t.cd = 0; continue; }
       const sp = mp.spots[t.spot];
@@ -1527,7 +1577,7 @@ const Rules = (function () {
   }
 
   return {
-    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, isMegaWave, tierOf, zepCount, inCone, bulk, rallyPoint, unitSlot, walkUnits,
+    C, MAPS, getMap, buildPath, posAt, distToPath, coverage, waveSpec, isBossWave, isMegaWave, isGiftWave, giftPool, tierOf, zepCount, inCone, bulk, rallyPoint, unitSlot, walkUnits,
     newRun, beginWave, startMarch, retryWave, resumeRun, persistentPart, answer, nextAction, towerAt,
     superReady, useSuper, step, advance, medalFor, clone, cycleType
   };
@@ -1913,8 +1963,14 @@ const Art = (function () {
       const metal = gold ? '#ffd23f' : '#3c4658', metal2 = gold ? '#b8861c' : '#232a37';
       base = `<rect x="-15" y="-15" width="30" height="30" rx="6" fill="${wood}" stroke="${wood2}" stroke-width="2.5"/><path d="M-15 -5h30M-15 5h30" stroke="${wood2}" stroke-width="1.5"/>`;
       const L = 16 + level * 2.5, W = 6 + level * 1.4;
-      const barrel = y => `<rect x="2" y="${y - W / 2}" width="${L}" height="${W}" rx="2" fill="${metal}" stroke="${metal2}" stroke-width="1.5"/><rect x="${L - 3}" y="${y - W / 2 - 1.5}" width="5" height="${W + 3}" rx="1.5" fill="${metal2}"/>`;
-      tur = (level === 3 ? barrel(-5) + barrel(5) : barrel(0)) + `<circle r="${8 + level}" fill="${metal}" stroke="${metal2}" stroke-width="2"/><circle r="3" cx="-2" cy="-2" fill="rgba(255,255,255,.35)"/>`;
+      // pezzo segreto del Palloncino Regalo: canna a strisce arcobaleno
+      const rainbow = skins.indexOf('cannone-arcobaleno') >= 0;
+      const RB = ['#ff5a5a', '#ff9f1a', '#ffd23f', '#4cd964', '#3e9bff', '#a55cff'];
+      const bands = y => rainbow ? RB.map((c, i) => `<rect x="${(3 + i * (L - 6) / 6).toFixed(1)}" y="${(y - W / 2 + 0.8).toFixed(1)}" width="${((L - 6) / 6 + 0.3).toFixed(1)}" height="${(W - 1.6).toFixed(1)}" fill="${c}"/>`).join('') : '';
+      const barrel = y => `<rect x="2" y="${y - W / 2}" width="${L}" height="${W}" rx="2" fill="${metal}" stroke="${metal2}" stroke-width="1.5"/>${bands(y)}<rect x="${L - 3}" y="${y - W / 2 - 1.5}" width="5" height="${W + 3}" rx="1.5" fill="${rainbow ? '#a55cff' : metal2}"/>`;
+      tur = (level === 3 ? barrel(-5) + barrel(5) : barrel(0)) + `<circle r="${8 + level}" fill="${metal}" stroke="${metal2}" stroke-width="2"/>` +
+        (rainbow ? RB.map((c, i) => `<circle r="${(7.5 + level - i * 1.2).toFixed(1)}" fill="none" stroke="${c}" stroke-width="1.3"/>`).join('') : '') +
+        `<circle r="3" cx="-2" cy="-2" fill="rgba(255,255,255,.35)"/>`;
     } else if (type === 'catapulta') {
       const wood = gold ? '#ff6fb5' : '#b9773a', wood2 = gold ? '#a3236a' : '#7a4517';
       base = `<rect x="-14" y="-12" width="28" height="24" rx="4" fill="${wood}" stroke="${wood2}" stroke-width="2.5"/>` +
@@ -2021,6 +2077,25 @@ const Art = (function () {
     if (party && !boss) s += `<path d="M-4 -8.5 L1 -21 L5 -8" fill="#ffd23f" stroke="#e05a9a" stroke-width="1.2"/><circle cx="1" cy="-21" r="2" fill="#ff5fb0"/>`;
     if (boss) s += `<path d="M-8 -8.5 L-8 -15 L-4 -11.5 L0 -17 L4 -11.5 L8 -15 L8 -8.5Z" fill="#ffd23f" stroke="#a36b00" stroke-width="1.2"/><circle cx="0" cy="-12.5" r="1.4" fill="#ff4d6d"/>` +
       `<path d="M-6.5 -5 l4 1.6 M6.5 -5 l-4 1.6" stroke="#222" stroke-width="1.3" stroke-linecap="round"/>`;
+    return s + '</g>';
+  }
+
+  // Palloncino Regalo: palloncino d'oro con un fiocco rosso e le stelline (dentro c'è un premio)
+  function giftInner(skins) {
+    skins = skins || [];
+    const glasses = skins.indexOf('occhiali') >= 0;
+    let s = `<ellipse class="e-shadow" cx="0" cy="12" rx="8" ry="3" fill="rgba(0,0,0,.25)"/>` +
+      `<g class="e-wob"><path d="M0 10 q3 4 0 8" stroke="rgba(0,0,0,.45)" stroke-width="1" fill="none"/>` +
+      `<path class="e-body" d="M-2 9.6 L2 9.6 L0 12.5Z"/><circle class="e-body" r="10"/>` +
+      `<path d="M-10 0 H10 M0 -10 V10" stroke="#e0283c" stroke-width="2.6"/>` +
+      `<path d="M0 -10 q-7 -6 -6 -1 q1 3 6 1 q7 -6 6 -1 q-1 3 -6 1Z" fill="#ff4d6d" stroke="#8c0f2a" stroke-width=".8"/>` +
+      `<ellipse cx="-4.5" cy="-5" rx="2.4" ry="1.6" fill="rgba(255,255,255,.6)" transform="rotate(-30 -4.5 -5)"/>` +
+      `<g class="e-eyes"><circle cx="-3.6" cy="2" r="2.6" fill="#fff"/><circle cx="3.6" cy="2" r="2.6" fill="#fff"/>` +
+      `<g class="e-pup"><circle cx="-3.6" cy="2" r="1.4" fill="#111"/><circle cx="3.6" cy="2" r="1.4" fill="#111"/></g></g>` +
+      `<path d="M-2.4 6 q2.4 2 4.8 0" stroke="#222" stroke-width="1.2" fill="none" stroke-linecap="round"/>` +
+      `<path class="g-star" d="M13 -8 l.9 2 2.1.3 -1.5 1.5 .4 2.1 -1.9 -1 -1.9 1 .4 -2.1 -1.5 -1.5 2.1 -.3z" fill="#fff8b0"/>` +
+      `<path class="g-star" d="M-13 6 l.6 1.4 1.5.2 -1 1 .2 1.5 -1.3 -.7 -1.3 .7 .2 -1.5 -1 -1 1.5 -.2z" fill="#fff8b0"/>`;
+    if (glasses) s += `<g><rect x="-7" y="-.5" width="6" height="4" rx="1.4" fill="#111"/><rect x="1" y="-.5" width="6" height="4" rx="1.4" fill="#111"/></g>`;
     return s + '</g>';
   }
 
@@ -2170,21 +2245,59 @@ const Art = (function () {
     const [c, d] = MEDAL_COL[level] || ['#556', '#334'];
     return `<svg viewBox="0 0 40 48"><path d="M10 0h8l4 16h-8zM30 0h-8l-4 16h8z" fill="#3e9bff"/><path d="M18 0h4l-2 14z" fill="#ff4d6d"/><circle cx="20" cy="30" r="15" fill="${c}" stroke="${d}" stroke-width="2.5"/><path d="M20 21l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3-5.8 3 1.1-6.5-4.7-4.6 6.5-.9z" fill="${d}" opacity=".8"/></svg>`;
   }
-  function logo() {
+  // il Re diventato amico: niente sopracciglia arrabbiate, un cerotto sulla corona, sorriso
+  function friendInner() {
+    return megaInner([])
+      .replace('<path d="M-6.8 -5.4 l4.2 1.4 M6.8 -5.4 l-4.2 1.4" stroke="#222" stroke-width="1.3" stroke-linecap="round"/>', '<path d="M-6 -5.8 q2 -1.6 4 0 M2 -5.8 q2 -1.6 4 0" stroke="#222" stroke-width="1.1" fill="none" stroke-linecap="round"/>')
+      .replace('<path d="M-3 3.6 q3 2.2 6 0"', '<path d="M-3.4 3.2 q3.4 3.4 6.8 0"')
+      .replace(/<\/g>$/, '<g transform="rotate(-18 -4 -14)"><rect x="-9" y="-15.2" width="9" height="3.2" rx="1.2" fill="#fff6e8" stroke="#d9b99b" stroke-width=".5"/><circle cx="-6.5" cy="-13.6" r=".4" fill="#d9b99b"/><circle cx="-2.5" cy="-13.6" r=".4" fill="#d9b99b"/></g></g>');
+  }
+  const FLAG_COL = ['#4cd964', '#e2b553', '#cfe3f6', '#4cc3e0', '#6b5bb5', '#ff6a1f', '#ff5fb0'];
+
+  // logo della home: il castello cresce con l'avventura.
+  // p = { medals: { "1": 1..3 }, friend: true se il Re è stato battuto, name }
+  function logo(p) {
+    p = p || {};
+    const medals = p.medals || {};
     const balloon = (x, y, c, k) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 10 q3 5 0 10" stroke="#fff" stroke-width="1" fill="none" opacity=".6"/><circle r="10" fill="${c}" stroke="rgba(0,0,0,.3)" stroke-width="1.5"/><ellipse cx="-4" cy="-5" rx="3" ry="2" fill="rgba(255,255,255,.55)"/><circle cx="-3.5" cy="-1" r="2.8" fill="#fff"/><circle cx="3.5" cy="-1" r="2.8" fill="#fff"/><circle cx="-3" cy="-.5" r="1.4" fill="#111"/><circle cx="4" cy="-.5" r="1.4" fill="#111"/><path d="M-3 4 q3 2.5 6 0" stroke="#222" stroke-width="1.2" fill="none"/></g>`;
+    const gold = !!p.friend;
+    const wall = gold ? '#ffd23f' : '#c9cfdb', edge = gold ? '#a36b00' : '#69718a';
+    // festone di bandierine: una per mondo vinto, dorata con la medaglia d'oro
+    const won = Object.keys(medals).map(Number).filter(m => m >= 1 && m <= 7);
+    let flags = '';
+    if (won.length) {
+      flags = `<line x1="92" y1="46" x2="92" y2="26" stroke="#5a3a20" stroke-width="2"/><line x1="168" y1="46" x2="168" y2="26" stroke="#5a3a20" stroke-width="2"/>` +
+        `<path d="M92 27 Q130 42 168 27" stroke="#5a3a20" stroke-width="1" fill="none"/>`;
+      for (let m = 1; m <= 7; m++) {
+        if (!medals[m]) continue;
+        // punto sulla curva del festone (Bézier da 92,27 a 168,27 con controllo 130,42)
+        const u = (m - 0.5) / 7, x = 92 + 76 * u, y = 27 + 2 * (1 - u) * u * 15;
+        const g = medals[m] === 3;
+        flags += `<path class="flag-w" d="M${(x - 4).toFixed(1)} ${y.toFixed(1)} L${(x + 4).toFixed(1)} ${y.toFixed(1)} L${x.toFixed(1)} ${(y + 9).toFixed(1)}Z" fill="${g ? '#ffd23f' : FLAG_COL[m - 1]}" stroke="${g ? FLAG_COL[m - 1] : 'rgba(0,0,0,.35)'}" stroke-width="${g ? 1.4 : 0.8}"/>`;
+      }
+    }
+    const name = String(p.name || 'Filippo');
+    const bw = Math.min(110, 18 + name.length * 5.4 + 34);
+    const friend = gold ? `<g transform="translate(214 126) scale(1.55)"><g class="re-amico mega">${friendInner()}</g></g>` +
+      `<g class="re-fumetto"><rect x="${(214 - bw / 2).toFixed(1)}" y="70" width="${bw.toFixed(1)}" height="18" rx="9" fill="#fff" stroke="#a36b00" stroke-width="1.2"/>` +
+      `<path d="M210 88 l4 6 4 -6z" fill="#fff" stroke="#a36b00" stroke-width="1.2"/><path d="M210.5 87.4 h7" stroke="#fff" stroke-width="2"/>` +
+      `<text x="214" y="82.5" text-anchor="middle" font-family="Lexend, sans-serif" font-weight="800" font-size="9" fill="#7a3a9c">Forza ${esc(name)}!</text></g>` : '';
     return `<svg viewBox="0 0 260 170">
       <ellipse cx="130" cy="160" rx="110" ry="10" fill="rgba(0,0,0,.25)"/>
-      <rect x="95" y="58" width="70" height="100" fill="#c9cfdb" stroke="#69718a" stroke-width="3"/>
-      <path d="M95 58v-12h12v12h11v-12h12v12h11v-12h12v12h12v-12h-0" fill="#c9cfdb" stroke="#69718a" stroke-width="3"/>
-      <path d="M95 46h12v12M118 46h12v12M141 46h12v12" fill="none" stroke="#69718a" stroke-width="3"/>
-      <path d="M112 158v-26a18 18 0 0 1 36 0v26z" fill="#5a3a20"/>
+      <rect x="95" y="58" width="70" height="100" fill="${wall}" stroke="${edge}" stroke-width="3"/>
+      <path d="M95 58v-12h12v12h11v-12h12v12h11v-12h12v12h12v-12h-0" fill="${wall}" stroke="${edge}" stroke-width="3"/>
+      <path d="M95 46h12v12M118 46h12v12M141 46h12v12" fill="none" stroke="${edge}" stroke-width="3"/>
+      ${gold ? '<path d="M100 70h10M150 70h10M100 120h10M150 120h10" stroke="#fff3b0" stroke-width="3"/>' : ''}
+      <path d="M112 158v-26a18 18 0 0 1 36 0v26z" fill="${gold ? '#7a3a9c' : '#5a3a20'}"/>
       <rect x="117" y="78" width="26" height="22" rx="3" fill="#1b2440"/>
       <text x="130" y="96" text-anchor="middle" font-family="Bungee, sans-serif" font-size="17" fill="#ffd23f">7×8</text>
-      <line x1="130" y1="46" x2="130" y2="14" stroke="#5a3a20" stroke-width="3"/><path d="M130 14l26 7-26 7z" fill="#ff8c1a"/>
+      <line x1="130" y1="46" x2="130" y2="14" stroke="#5a3a20" stroke-width="3"/><path d="M130 14l26 7-26 7z" fill="${gold ? '#ff5fb0' : '#ff8c1a'}"/>
+      ${flags}
       <g transform="translate(70 135) rotate(-25)"><rect x="0" y="-6" width="34" height="12" rx="3" fill="#3c4658"/><rect x="30" y="-8" width="7" height="16" rx="2" fill="#232a37"/></g>
       <circle cx="68" cy="138" r="14" fill="#3c4658"/><rect x="48" y="146" width="40" height="12" rx="4" fill="#a8692e"/>
-      ${balloon(30, 70, '#4cd964', 1.5)}${balloon(215, 52, '#ff4d4d', 1.7)}${balloon(228, 120, '#3e9bff', 1.2)}${balloon(38, 18, '#a55cff', 1.0)}
+      ${balloon(30, 70, '#4cd964', 1.5)}${balloon(215, 42, '#ff4d4d', 1.5)}${gold ? '' : balloon(228, 120, '#3e9bff', 1.2)}${balloon(38, 18, '#a55cff', 1.0)}
       <circle cx="100" cy="112" r="5" fill="#ffd23f"/><circle cx="92" cy="104" r="3" fill="#ffd23f" opacity=".6"/>
+      ${friend}
     </svg>`;
   }
 
@@ -2194,7 +2307,7 @@ const Art = (function () {
       <text x="80" y="88" text-anchor="middle" font-family="Bungee, sans-serif" font-size="13" fill="#ffd23f">ih ih ih!</text></svg>`;
   }
 
-  return { ICONS, TESLA_ORB, FLAME_NOZZLE, UNIT_GUN, tower, towerIcon, unitInner, unitIcon, enemyInner, megaInner, zepInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
+  return { ICONS, TESLA_ORB, FLAME_NOZZLE, UNIT_GUN, tower, towerIcon, unitInner, unitIcon, enemyInner, megaInner, giftInner, friendInner, zepInner, deco, castle, cave, pic, frac, medal, logo, sadMonsters };
 })();
 
 /* ---- 60-map.js ---- */
@@ -2236,7 +2349,9 @@ const MapView = (function () {
     return Rules.posAt(mp.path, 0);
   }
 
-  function build(el, m, skinList) {
+  // opts.friend: il Re dei Mostriciattoli, ormai amico, fa il tifo accanto al castello
+  let friendNode = null;
+  function build(el, m, skinList, opts) {
     svg = el; mondo = m; skins = skinList || [];
     mp = Rules.getMap(m); theme = mp.def.theme;
     svg.innerHTML = '';
@@ -2310,6 +2425,20 @@ const MapView = (function () {
     castleNode.innerHTML = Art.castle(0, 0, theme === 't-nuvole');
     castleNode._x = clamp(end.x, 26, 374); castleNode._y = clamp(end.y, 34, 278);
     castleNode.setAttribute('transform', `translate(${castleNode._x} ${castleNode._y})`);
+    friendNode = null;
+    if (opts && opts.friend) {
+      // il posto più libero accanto al castello: lontano da piazzole e percorso, dentro lo schermo
+      let fx = castleNode._x, fy = castleNode._y, best = -Infinity;
+      for (const [dx, dy] of [[-42, 6], [42, 6], [0, 42], [-36, 34], [36, 34], [-36, -26], [36, -26]]) {
+        const x = clamp(castleNode._x + dx, 18, 382), y = clamp(castleNode._y + dy, 26, 286);
+        const sp = Math.min.apply(null, mp.spots.map(o => Math.hypot(o.x - x, o.y - y)));
+        const score = Math.min(sp - 34, Rules.distToPath(mp.path, x, y) - 16);
+        if (score > best) { best = score; fx = x; fy = y; }
+      }
+      friendNode = svgEl('g', { class: 'friend', transform: `translate(${fx} ${fy}) scale(.95)` }, svg);
+      friendNode.innerHTML = `<g class="re-amico mega">${Art.friendInner()}</g>`;
+      friendNode._x = fx; friendNode._y = fy;
+    }
     L.proj = svgEl('g', {}, svg);
     L.fx = svgEl('g', {}, svg);
     L.top = svgEl('g', {}, svg);
@@ -2366,7 +2495,10 @@ const MapView = (function () {
     if (on) node._fl.setAttribute('transform', `rotate(${(t.ang * 180 / Math.PI).toFixed(0)})`);
   }
 
+  const GIFT_TXT = { turbo: 'TORRI TURBO!', bulloni: '+15 BULLONI!', soldato: 'SOLDATINO EXTRA!', segreto: 'PEZZO SEGRETO!' };
   function syncTowers(s, time) {
+    const turbo = s.turboT > 0;
+    if (L.towers._turbo !== turbo) { L.towers.classList.toggle('turbo', turbo); L.towers._turbo = turbo; }
     for (const t of s.towers) {
       let node = towerNodes[t.spot];
       const key = t.type + t.level + skins.join() + (t.type === 'caserma' ? s.look : '');
@@ -2468,8 +2600,8 @@ const MapView = (function () {
   }
 
   /* ---------- nemici ---------- */
-  function getEnemyNode(boss, zep, mega) {
-    let g = boss || zep ? null : freeEnemies.pop();
+  function getEnemyNode(boss, zep, mega, gift) {
+    let g = boss || zep || gift ? null : freeEnemies.pop();
     if (!g) {
       g = svgEl('g', {}, L.enemies);
       g._wob = null;
@@ -2482,11 +2614,11 @@ const MapView = (function () {
       g._barF = svgEl('rect', { x: -14, y: 1, width: 28, height: 3, rx: 1.5, fill: '#7dff9a' }, g._bar);
       g._wob = null; g._pup = null;
     } else {
-      g.innerHTML = mega ? Art.megaInner(skins) : Art.enemyInner(boss, skins);
+      g.innerHTML = mega ? Art.megaInner(skins) : gift ? Art.giftInner(skins) : Art.enemyInner(boss, skins);
       g._wob = g.querySelector('.e-wob');
       g._pup = g.querySelector('.e-pup');
     }
-    g._tier = -1; g._boss = boss; g._zep = zep; g._mega = mega; g._hit = 0; g._burn = 0; g._cls = ''; g._from = null;
+    g._tier = -1; g._boss = boss; g._zep = zep; g._mega = mega; g._gift = gift; g._hit = 0; g._burn = 0; g._cls = ''; g._from = null;
     g.style.display = '';
     return g;
   }
@@ -2494,7 +2626,7 @@ const MapView = (function () {
     const g = enemyNodes.get(id);
     if (!g) return;
     enemyNodes.delete(id);
-    if (g._zep) { g.remove(); return; }
+    if (g._zep || g._gift) { g.remove(); return; }
     if (g._mega) { g.remove(); if (megaBar) { megaBar.remove(); megaBar = null; } return; }
     if (g._boss) { g.remove(); if (bossBar) { bossBar.remove(); bossBar = null; } return; }
     g.style.display = 'none';
@@ -2508,11 +2640,11 @@ const MapView = (function () {
       alive.add(e.id);
       let g = enemyNodes.get(e.id);
       if (!g) {
-        g = getEnemyNode(e.boss, !!e.zep, !!e.mega); enemyNodes.set(e.id, g);
+        g = getEnemyNode(e.boss, !!e.zep, !!e.mega, !!e.gift); enemyNodes.set(e.id, g);
         const f = kidFrom.get(e.id);
         if (f) { kidFrom.delete(e.id); if (!REDUCED) { g._from = f; g._born = time; } }
       }
-      const k = e.mega ? 3.4 : e.boss ? 2.6 : 1;
+      const k = e.mega ? 3.4 : e.boss ? 2.6 : e.gift ? 1.15 : 1;
       let x = e.x, y = e.y, extra = '';
       if (g._from) {
         // figlio di Zeppelin: rotola fuori dal pallone verso il suo posto sul percorso
@@ -2527,7 +2659,7 @@ const MapView = (function () {
       g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k})${extra}`);
       const tier = e.boss ? 9 : Rules.tierOf(e.hp);
       const hit = g._hit > time;
-      const cls = (e.mega ? 'boss mega' : e.boss ? 'boss' : e.zep ? 'zep' : 'tier-' + tier) + (hit ? ' hit' : '') + (g._burn > time ? ' burn' : '');
+      const cls = (e.mega ? 'boss mega' : e.boss ? 'boss' : e.gift ? 'gift' : e.zep ? 'zep' : 'tier-' + tier) + (hit ? ' hit' : '') + (g._burn > time ? ' burn' : '');
       if (g._cls !== cls) { g.setAttribute('class', cls); g._cls = cls; }
       if (e.zep) {
         // segue la direzione del percorso; verso sinistra si specchia per non finire a testa in giù
@@ -2724,6 +2856,13 @@ const MapView = (function () {
   function fx(ev, s, time) {
     switch (ev.type) {
       case 'spawn': if (ev.kid) kidFrom.set(ev.id, { x: ev.fromX, y: ev.fromY }); break;
+      case 'gift': {
+        // il pacco si apre: anello d'oro, nastri e il nome del premio
+        ring(ev.x, ev.y, 6, 46, '#ffd23f', 0.6, 5);
+        floatText(clamp(ev.x, 80, 320), clamp(ev.y - 16, 24, 280), GIFT_TXT[ev.prize] || 'REGALO!', '#fff8b0', 15);
+        if (!REDUCED) for (let i = 0; i < 24; i++) shard(ev.x, ev.y, ['#ffd23f', '#ff4d6d', '#fff', '#e0283c'][i % 4], 120, 0.9);
+        break;
+      }
       case 'megaPhase': {
         // il Re chiama gli Zeppelin: anello d'oro attorno a lui e alla grotta
         ring(ev.x, ev.y, 20, 80, '#ffd23f', 0.7, 5);
@@ -2799,6 +2938,13 @@ const MapView = (function () {
       case 'splash': ring(ev.x, ev.y, 4, ev.r, '#e0c49a', 0.35, 4); if (!REDUCED) for (let i = 0; i < 5; i++) shard(ev.x, ev.y, '#8a6a4a', 70, 0.4); break;
       case 'leak': {
         const g = enemyNodes.get(ev.id);
+        if (ev.gift) {
+          // il regalo non entra nel castello: vola via salutando, niente cuori persi
+          if (g) releaseEnemy(ev.id);
+          if (!REDUCED) balloonUp(castleNode._x, castleNode._y - 10, '#ffd23f', 1.4);
+          floatText(castleNode._x, castleNode._y - 30, 'Ciao!', '#fff8b0', 14);
+          break;
+        }
         ghost(castleNode._x, castleNode._y - 6, ev.boss || ev.zep ? 24 : 10, ev.boss ? '#ff5fb0' : ev.zep ? '#9fb6dd' : '#bbb', 0.8, true);
         floatText(castleNode._x, castleNode._y - 30, '−' + (ev.cost || 1) + ' ♥', '#ff8aa0', 14);
         shakeCastle();
@@ -2863,7 +3009,8 @@ const MapView = (function () {
   }
 
   function setSkins(list) { skins = list || []; }
-  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length, flames: flameCount, chains: L.top ? L.top.querySelectorAll('.chain').length : 0, megaBar: !!megaBar,
+  function cheer(name) { if (friendNode) floatText(friendNode._x, friendNode._y - 22, 'Forza ' + name + '!', '#fff8b0', 11); }
+  function liveCounts() { return { enemies: enemyNodes.size, proj: projNodes.size, parts: parts.length, flames: flameCount, chains: L.top ? L.top.querySelectorAll('.chain').length : 0, megaBar: !!megaBar, friend: !!friendNode,
     units: L.units ? L.units.querySelectorAll('.unit').length : 0, strikes: strikeCount }; }
 
   // anteprima piccola della mappa (schermata mondi)
@@ -2883,7 +3030,7 @@ const MapView = (function () {
       t.spots.map(s => `<circle cx="${s.x}" cy="${s.y}" r="20" style="fill:var(--stone);stroke:var(--stone-edge)" stroke-width="4"/>`).join('') + '</svg>';
   }
 
-  return { build, render, fx, bombAt, clearDynamic, setSkins, liveCounts, thumb, castlePos: () => castleNode ? { x: castleNode._x, y: castleNode._y } : null };
+  return { build, render, fx, bombAt, clearDynamic, setSkins, cheer, liveCounts, thumb, castlePos: () => castleNode ? { x: castleNode._x, y: castleNode._y } : null };
 })();
 
 /* ---- 70-screen.js ---- */
@@ -2914,6 +3061,7 @@ const Game = (function () {
     return {
       owned: teamFor(SAVE),
       look: SAVE.caserma,
+      hasSecret: SAVE.skins.indexOf('cannone-arcobaleno') >= 0,
       bonusHearts: hasPerk('cuori') ? 2 : 0,
       freeTower: hasPerk('torre'),
       superStart: hasPerk('super') ? Math.floor(C.SUPER_MAX / 2) : 0
@@ -2928,7 +3076,7 @@ const Game = (function () {
     const scr = $('#scr-game');
     scr.className = 'screen game ' + Rules.MAPS[m - 1].theme;
     MapView.setSkins(SAVE.equipped);
-    MapView.build($('#map'), m, SAVE.equipped);
+    MapView.build($('#map'), m, SAVE.equipped, { friend: SAVE.totals.megas >= 1 && !C.MONDI[m - 1].mega });
     if (resume && SAVE.run && SAVE.run.mondo === m) {
       s = Rules.resumeRun(m, SAVE.run.snap, runOpts());
       onWave({ wave: s.wave, boss: s.waveBoss });
@@ -3035,16 +3183,32 @@ const Game = (function () {
         case 'chain': Snd.shot('chain'); break;
         case 'strike': Snd.shot(e.look === 'astronauti' ? 'ray' : 'sword'); break;
         case 'flame': if (e.n) Snd.flame(); break;
+        case 'gift':
+          SAVE.totals.gifts++;
+          Snd.upgrade(); Snd.coin();
+          if (e.prize === 'segreto' && SAVE.skins.indexOf('cannone-arcobaleno') < 0) {
+            // pezzo segreto: il Cannone arcobaleno, subito addosso ai cannoni in campo
+            SAVE.skins.push('cannone-arcobaleno'); SAVE.equipped.push('cannone-arcobaleno');
+            MapView.setSkins(SAVE.equipped); box_reset_chips();
+          }
+          radio({ turbo: 'Palloncino Regalo: TORRI TURBO! Per 10 secondi sparano il doppio!',
+            bulloni: 'Palloncino Regalo: +' + e.bolts + ' bulloni!',
+            soldato: 'Palloncino Regalo: un soldatino in più esce da ogni Caserma!',
+            segreto: 'PEZZO SEGRETO! Il Cannone arcobaleno è tuo: lo trovi nel Garage.' }[e.prize] || 'Palloncino Regalo!');
+          persist();
+          break;
         case 'megaPhase':
           Snd.trumpet();
           radio('Il Re chiama gli Zeppelin dalla grotta! Le torri sono pronte.');
           break;
         case 'spawn':
+          if (e.gift) radio('Arriva un Palloncino Regalo! Scoppialo per aprire il pacco.');
           if (e.mega) radio('Ecco il Re dei Mostriciattoli! È lentissimo: rispondi e rinforza le torri.');
           if (e.zep && !zepSeen && !e.megaKid) { zepSeen = true; radio('Arriva uno Zeppelin! È lento ma robusto: dentro ci sono altri mostriciattoli.'); }
           break;
         case 'splash': Snd.splash(); break;
         case 'leak':
+          if (e.gift) { radio('Il Palloncino Regalo è volato via. Ne arriverà un altro!'); break; }
           Snd.leak();
           radio(e.mega ? 'Il Re è entrato nel castello: −' + e.cost + ' cuori. Niente paura, si continua!'
             : e.boss ? 'Il boss è entrato nel castello! −' + e.cost + ' cuori' : e.zep ? 'Uno Zeppelin è entrato nel castello! −' + e.cost + ' cuori' : 'Un mostriciattolo è entrato nel castello!');
@@ -3076,7 +3240,7 @@ const Game = (function () {
     chip.textContent = 'Ondata ' + e.wave + '/' + C.WAVES;
     chip.classList.toggle('boss', !!e.boss);
     // anteprima dei nemici in arrivo (pallini colorati)
-    const dots = s.queue.slice(0, 40).map(qe => `<i style="background:${qe.mega ? '#b06bff' : qe.boss ? '#ff5fb0' : qe.zep ? '#7f9cc9' : ['#4cd964', '#3e9bff', '#ff4d4d', '#a55cff', '#ffc21a'][Rules.tierOf(qe.hp)]};${qe.boss ? 'width:22px;height:22px' : qe.zep ? 'width:24px;height:12px;border-radius:6px' : ''}"></i>`).join('');
+    const dots = s.queue.slice(0, 40).map(qe => `<i style="background:${qe.gift ? '#ffd23f;box-shadow:0 0 0 2px #e0283c' : qe.mega ? '#b06bff' : qe.boss ? '#ff5fb0' : qe.zep ? '#7f9cc9' : ['#4cd964', '#3e9bff', '#ff4d4d', '#a55cff', '#ffc21a'][Rules.tierOf(qe.hp)]};${qe.boss ? 'width:22px;height:22px' : qe.zep ? 'width:24px;height:12px;border-radius:6px' : ''}"></i>`).join('');
     const extra = s.waveRetries ? ' (+' + C.RETRY_BONUS * s.waveRetries + ' per la Riprova!)' : '';
     if (s.waveMega) {
       // gran finale: banner grande e fanfara
@@ -3086,6 +3250,7 @@ const Game = (function () {
       banner(e.boss ? 'Arriva il BOSS!' : 'Ondata ' + e.wave + '!', 'Rispondi a ' + s.buildLeft + ' domande per preparare le torri' + extra, !!e.boss, 2.6, dots);
       if (e.boss) Snd.fanfare(); else Snd.trumpet();
     }
+    if (e.wave % 3 === 1) later(0.8, () => MapView.cheer(SAVE.name));
     radio('Preparazione: ' + s.buildLeft + (s.buildLeft === 1 ? ' risposta giusta' : ' risposte giuste') + ', poi si parte!');
     SAVE.run = { mondo, snap: Rules.clone(s.snap) };
     persist();
@@ -3108,9 +3273,11 @@ const Game = (function () {
     shownHearts = s.hearts;
   }
 
+  // i chip vanno ridisegnati quando cambia uno stile (pezzo segreto trovato in partita)
+  function box_reset_chips() { const box = $('#type-chips'); box._k = ''; renderChips(); }
   function renderChips() {
     const box = $('#type-chips');
-    const want = s.owned.join() + s.look;
+    const want = s.owned.join() + s.look + SAVE.equipped.join();
     if (box._k !== want) {
       box._k = want;
       box.innerHTML = '';
@@ -3467,7 +3634,9 @@ const UI = (function () {
     { id: 'catapulta-oro', kind: 'skin', name: 'Catapulta rosa', price: 40, desc: 'La più bella del regno.', tower: 'catapulta' },
     { id: 'mago-oro', kind: 'skin', name: 'Mago della notte', price: 40, desc: 'Cappello blu notte.', tower: 'mago' },
     { id: 'occhiali', kind: 'skin', name: 'Mostri con occhiali', price: 30, desc: 'I mostriciattoli si mettono gli occhiali da sole.' },
-    { id: 'cappellino', kind: 'skin', name: 'Mostri in festa', price: 30, desc: 'Cappellini da festa per tutti!' }
+    { id: 'cappellino', kind: 'skin', name: 'Mostri in festa', price: 30, desc: 'Cappellini da festa per tutti!' },
+    // pezzo segreto: non si compra, si trova in un Palloncino Regalo (nel Garage compare solo quando è tuo)
+    { id: 'cannone-arcobaleno', kind: 'skin', secret: true, name: 'Cannone arcobaleno', price: 0, desc: 'Pezzo segreto trovato in un Palloncino Regalo!', tower: 'cannone' }
   ];
   const MONDI = Array.from({ length: MONDI_N }, (_, i) => i + 1);
   const BADGES = [
@@ -3479,7 +3648,8 @@ const UI = (function () {
     { id: 'b6', name: 'Re delle tabelline', desc: 'Oro nel Mondo 1', ok: () => SAVE.medals[1] === 3 },
     { id: 'b7', name: 'Giramondo', desc: 'Vinci tutti i 7 mondi', ok: () => MONDI.every(m => SAVE.medals[m]) },
     { id: 'b8', name: 'Tutto oro', desc: 'Oro in tutti i mondi', ok: () => MONDI.every(m => SAVE.medals[m] === 3) },
-    { id: 'b9', name: 'Re dei Mostriciattoli', desc: 'Batti il Re dei Mostriciattoli', ok: () => SAVE.totals.megas >= 1 }
+    { id: 'b9', name: 'Re dei Mostriciattoli', desc: 'Batti il Re dei Mostriciattoli', ok: () => SAVE.totals.megas >= 1 },
+    { id: 'b10', name: 'Cacciatore di regali', desc: 'Apri 5 Palloncini Regalo', ok: () => SAVE.totals.gifts >= 5 }
   ];
 
   let setupMondo = 1;
@@ -3491,6 +3661,8 @@ const UI = (function () {
     Game.stop();
     refreshBolts();
     $$('.js-name').forEach(n => { n.textContent = SAVE.name; });
+    // il castello della home cresce con l'avventura (bandierine dei mondi vinti, Re amico dopo averlo battuto)
+    $('#logo').innerHTML = Art.logo({ medals: SAVE.medals, friend: SAVE.totals.megas >= 1, name: SAVE.name });
     const cont = $('.js-continue');
     if (SAVE.run && SAVE.run.snap) {
       cont.hidden = false;
@@ -3506,13 +3678,15 @@ const UI = (function () {
     refreshBolts();
     const grid = $('#mondi-grid');
     grid.innerHTML = '';
-    let nextSet = false;
+    // il prossimo mondo da giocare: il primo aperto senza medaglia; in una nuova avventura, l'ultimo aperto
+    let nextM = 0;
+    for (let m = 1; m <= SAVE.unlocked && !nextM; m++) if (!SAVE.medals[m]) nextM = m;
+    if (!nextM && SAVE.totals.adventures > 0 && SAVE.unlocked < MONDI_N) nextM = SAVE.unlocked;
     for (let m = 1; m <= MONDI_N; m++) {
       const locked = m > SAVE.unlocked;
       const finale = m === MONDI_N;
       const b = h('button', 'mondo-card' + (finale ? ' finale' : '') + (locked ? ' locked' : ''));
-      const isNext = !locked && !SAVE.medals[m] && !nextSet;
-      if (isNext) { b.classList.add('next'); nextSet = true; }
+      if (m === nextM) b.classList.add('next');
       b.innerHTML = MapView.thumb(m) +
         `<div class="info">${finale ? '<div class="fin">Gran finale</div>' : ''}<div class="n">Mondo ${m}</div><div class="t">${esc(Questions.TOPICS[m - 1])} · ${esc(Rules.MAPS[m - 1].name)}</div></div>` +
         (SAVE.medals[m] ? `<div class="medal">${Art.medal(SAVE.medals[m])}</div>` : '') +
@@ -3522,7 +3696,28 @@ const UI = (function () {
       else b.addEventListener('click', () => toast('Prima vinci il Mondo ' + (m - 1) + '!'));
       grid.appendChild(b);
     }
+    renderRestart();
     showScreen('scr-mondi');
+  }
+
+  // "Nuova avventura": si riparte dal Mondo 1 (mondi da sbloccare di nuovo). Restano torri, stili, aiuti,
+  // bulloni, medaglie, trofei e statistiche. Due tocchi per confermare, come "Cancella i progressi".
+  let restartArmed = false;
+  function renderRestart() {
+    let box = $('#mondi-restart');
+    if (!box) { box = h('div', 'restart'); box.id = 'mondi-restart'; $('#mondi-grid').after(box); }
+    restartArmed = false;
+    box.hidden = SAVE.unlocked <= 1;
+    box.innerHTML = '<button class="btn ghost js-restart-adv">Nuova avventura</button>' +
+      '<p>Ricomincia dal Mondo 1. Torri, stili, bulloni, medaglie e trofei restano tuoi.</p>';
+    $('.js-restart-adv', box).addEventListener('click', e => {
+      const b = e.currentTarget;
+      if (!restartArmed) { restartArmed = true; b.textContent = 'Sicuro? Tocca ancora'; b.classList.add('armed'); Snd.click(); return; }
+      SAVE.unlocked = 1; SAVE.run = null; SAVE.totals.adventures++;
+      persist(); Snd.init(); Snd.trumpet();
+      toast('Nuova avventura! Si riparte dal Mondo 1.');
+      mondi();
+    });
   }
 
   /* ---------- preparazione ---------- */
@@ -3611,7 +3806,7 @@ const UI = (function () {
     for (const [kind, title] of groups) {
       box.appendChild(h('h3', '', title));
       const grid = h('div', 'shop-grid');
-      SHOP.filter(it => it.kind === kind).forEach(it => {
+      SHOP.filter(it => it.kind === kind && (!it.secret || owns(it))).forEach(it => {
         const have = owns(it);
         const card = h('div', 'item' + (have ? ' owned' : ''));
         card.dataset.id = it.id;

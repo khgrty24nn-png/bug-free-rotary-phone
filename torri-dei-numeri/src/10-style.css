@@ -70,6 +70,9 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .home-top { width: 100%; display: flex; justify-content: space-between; align-items: center; }
 .logo { width: 260px; max-width: 80%; height: 170px; margin-top: 4px; }
 .logo svg { width: 100%; height: 100%; overflow: visible; }
+.re-amico { animation: sway 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes sway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+.re-fumetto { animation: blink 4s infinite; }
 .title { font-size: 34px; line-height: 1.05; color: var(--yellow); text-shadow: 0 4px 0 var(--orange-d), 0 8px 18px rgba(0,0,0,.4); margin-top: 4px; }
 .title span { color: #fff; font-size: 30px; text-shadow: 0 4px 0 #0b2a5c, 0 8px 18px rgba(0,0,0,.4); }
 .hello { color: var(--muted); margin: 12px 0 18px; font-size: 16px; }
@@ -100,6 +103,9 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .mondo-card.finale .fin { font: 400 12px var(--disp); color: #fff; background: rgba(255,210,63,.25); border: 1px solid #ffd23f; border-radius: 8px; padding: 2px 6px; align-self: flex-start; }
 .mondo-card.finale .lock { right: auto; width: 46%; }
 .mondo-card.finale.next { outline-color: #fff3b0; }
+.restart { margin: 22px auto 0; max-width: 420px; text-align: center; display: flex; flex-direction: column; gap: 6px; }
+.restart p { margin: 0; font-size: 13px; color: var(--muted); }
+.restart .btn.armed { border-color: var(--yellow); color: var(--yellow); }
 @keyframes glow { 50% { box-shadow: 0 5px 0 #071a3a, 0 0 24px rgba(255,210,63,.6); } }
 
 /* ============ setup ============ */
@@ -161,6 +167,10 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 
 .radio { flex: 1 1 auto; min-width: 0; display: flex; gap: 6px; align-items: center; background: rgba(0,0,0,.3); border-radius: 10px; padding: 4px 8px; font-size: 13px; line-height: 1.2; font-weight: 600; min-height: 36px; }
 .radio .ico-radio { width: 18px; height: 18px; }
+/* altezza fissa (due righe) e testo mai oltre le due righe: cambiare messaggio non sposta mai i pulsanti risposta */
+.infobar { height: 42px; min-height: 42px; }
+.radio { min-height: 0; }
+#radio-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .radio.new { animation: radioIn .3s; }
 @keyframes radioIn { 0% { transform: translateY(8px); opacity: .3; } }
 
@@ -332,6 +342,9 @@ html, body { margin: 0; padding: 0; background: #0d2550; }
 .tier-3 .e-body { fill: #a55cff; } .tier-4 .e-body { fill: #ffc21a; }
 .boss .e-body { fill: #ff5fb0; }
 .mega .e-body { fill: #a55cff; }
+.gift .e-body { fill: #ffd23f; stroke: #b8860b; }
+#map .gift .g-star { animation: blink 1.1s infinite; }
+#map .turbo { filter: drop-shadow(0 0 3px #ffd23f) drop-shadow(0 0 6px rgba(255,140,26,.8)); }
 .t-spazio .tier-0 .e-body { fill: #6bffb0; }
 
 /* ============ desktop: mappa e domande affiancate ============ */
