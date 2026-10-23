@@ -426,6 +426,7 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
   check(!(await page.locator('#ov-champ').isHidden()) && await page.locator('#ov-win').isHidden(), 'schermata del Campione delle Torri');
   const ch = await page.evaluate(() => ({ t: document.getElementById('champ-text').textContent, n: document.querySelectorAll('#champ-medals > div').length, m7: !!window.__tdn.save().medals[7], b: window.__tdn.save().bolts }));
   check(/Filippo/.test(ch.t) && ch.n === 7 && ch.m7, 'campione: nome, 7 medaglie, medaglia del Mondo 7 salvata');
+  check(/difeso il castello d'oro/.test(ch.t) && !/hai battuto/.test(ch.t), 'campione senza aver scoppiato il Re: il testo non dice "battuto"');
   check(ch.b >= 80, 'bonus grande per il primo finale: ' + ch.b);
   check(await noHScroll(page), 'campione senza scroll orizzontale');
   await shot(page, `${tag}-campione`);

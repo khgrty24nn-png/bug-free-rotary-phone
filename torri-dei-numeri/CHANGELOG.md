@@ -31,11 +31,15 @@ Ciao Paolo! Ecco l'ultimo mondo, quello che chiude l'avventura.
 - I salvataggi vecchi funzionano: se Filippo aveva già vinto il Mondo 6, trova il Mondo 7 già aperto.
 
 **Bilanciamento (simulazione, 400 partite per riga)**
-- Mondo 7, 9 risposte giuste su 10 (una ogni ~6 s) con la squadra più forte (Cannone, Catapulta, Lanciafiamme, Tesla):
-  vince al primo colpo il 61% delle volte. Le sconfitte sono divise tra l'ondata del Re (40%) e le ondate 7–9:
-  il Re non è l'unico ostacolo. Con Riprova si arriva sempre in fondo.
-- Da sapere: con la **Caserma** in squadra il Mondo 7 è molto più facile (93–94% a 9 su 10), perché i soldatini
-  colpiscono il Re, lento, per tutto il tempo. Lo sistemiamo in un prossimo giro, se Filippo lo trova troppo facile.
+- Mondo 7, 9 risposte giuste su 10 (una ogni ~6 s), con le torri nuove in squadra (Catapulta, Lanciafiamme, Tesla,
+  Caserma): vince al primo colpo il **70%** delle volte con i cavalieri, il 63% con gli astronauti. Le sconfitte sono
+  divise tra l'ondata del Re (43%) e le ondate 7–9: il Re non è l'unico ostacolo. Con Riprova si arriva sempre in fondo.
+- Con una squadra "vecchia" (Cannone, Catapulta, Lanciafiamme, Tesla) è più dura: 36%. Nel finale conviene portare
+  le torri nuove.
+- Da sapere: le squadre piene di Tesla e Lanciafiamme (per esempio solo quelle due, o con la Caserma) restano molto forti
+  nel Mondo 7 (oltre il 90%). Non è la Caserma: è la Tesla, che era già la torre più forte.
+- Corretto: se il Re entra nel castello ma Filippo vince lo stesso, la festa finale dice "hai difeso il castello d'oro"
+  invece di "hai battuto il Re".
 - Gli altri mondi non cambiano: Mondo 1 (8 su 10) vince sempre perdendo in mediana 0 cuori; Mondo 6 (9 su 10) il 65%.
 
 ## v1.2 — La Caserma: cavalieri e astronauti (ottobre 2026)

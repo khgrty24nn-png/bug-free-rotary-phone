@@ -106,12 +106,15 @@ Tutti i `.js` finiscono in **una sola IIFE strict** (ordine = nome file). Niente
 
 Tutte le costanti in `C` dentro `src/40-rules.js`. I moltiplicatori `C.MONDI[m].hp` sono tarati con la sim perché le mappe
 hanno lunghezze diverse (Neve 900, Vulcano 1320). La difficoltà di ogni mondo entra gradualmente (`ramp` in `waveSpec`).
-Mondo 7: squadra `OWNED[7]` = cannone+catapulta+fiamma+tesla (ha comprato tutto, porta la più forte). Obiettivo 90%/6 s
-~55–65% al primo colpo e l'ondata 10 non dev'essere l'unico posto dove si perde (controllo `ok7` nella sim, `where10`).
-`C.MONDI[6].boss` è basso (1,7) perché il Re moltiplica già per `MEGA_HP_MUL`; vale anche per il boss dell'ondata 5.
-Verificato (v1.3, 400 partite): Mondo 7 a 90%/6 s 61%, sconfitte all'ondata 10 = 40% delle sconfitte.
-**Limite noto**: con la Caserma in squadra (catapulta+fiamma+tesla+caserma) il Mondo 7 a 90% sale a 93–94% (entrambi gli aspetti):
-i soldatini fermi al rally colpiscono a lungo il Re, che è lentissimo. Leve possibili: danno dei soldatini sui boss, `MEGA_SPEED_MUL`.
+Mondo 7: squadra `OWNED[7]` = catapulta+fiamma+tesla+caserma (le torri nuove: quella che un bambino porta al finale).
+Obiettivo (deciso in revisione): 90%/6 s **~70%** al primo colpo, e l'ondata 10 non dev'essere l'unico posto dove si perde
+(controllo `ok7` nella sim: 62–78% e `where10` < 80%). `C.MONDI[6]` = hp 4,8, boss 1,45 (basso: il Re moltiplica già per
+`MEGA_HP_MUL`; vale anche per il boss dell'ondata 5). Verificato (400 partite): 70% cavalieri, 63% astronauti, ondata 10 = 43%
+delle sconfitte; la squadra cannone+catapulta+fiamma+tesla fa 36%.
+**Attenzione, già misurato**: non è la Caserma a rendere facile il Mondo 7, è la **Tesla** (fiamma+tesla da sole 96% con hp 4,1;
+fiamma+tesla+caserma con soldatini a danno zero 48%, con danno normale 98%). Ridurre il danno dei soldatini sul Re non cambia niente,
+tenere il rally lontano dal castello nemmeno; rallentare la Tesla colpisce di più le squadre deboli. La leva usata è `C.MONDI[6].hp`.
+Le squadre piene di Tesla (fiamma+tesla+caserma) restano >90%: stesso limite noto della Tesla al Mondo 6.
 Per l'ondata 10: `node tests/wave10.mjs 150` dice chi entra nel castello (Re, Zeppelin, altri), quanti cuori si hanno
 all'inizio dell'ondata e a che punto del percorso scattano le fasi (`M7='{"hp":4.1}'` e `SET='{...}'` per provare valori).
 Obiettivi verificati dalla sim (v1.2): Mondo 1 a 80%/6 s vince 100% perdendo ≤3 cuori (mediana 0); Mondo 6 a 90%/6 s vince ~65% al primo colpo;

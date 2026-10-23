@@ -1,11 +1,11 @@
-// Analisi dell'ondata 10 del Mondo 7 (90%/6 s, squadra più forte): chi entra nel castello? Re, Zeppelin, altri.
+// Analisi dell'ondata 10 del Mondo 7 (90%/6 s, squadra TEAM, default quella della sim): chi entra nel castello? Re, Zeppelin, altri.
 //   node tests/wave10.mjs 150     M7='{"hp":4.1,"boss":1.7}' SET='{"MEGA_HP_MUL":1.4}' node tests/wave10.mjs
 import { loadPure } from './load.mjs';
 const { Rules } = loadPure(); const C = Rules.C;
 if (process.env.SET) Object.assign(C, JSON.parse(process.env.SET));
 if (process.env.M7) Object.assign(C.MONDI[6], JSON.parse(process.env.M7));
 function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
-const N = +process.argv[2] || 100, acc = 0.9, T = 6, team = ['cannone','catapulta','fiamma','tesla'];
+const N = +process.argv[2] || 100, acc = 0.9, T = 6, team = (process.env.TEAM || 'catapulta,fiamma,tesla,caserma').split(',');
 const tot = { re: 0, zeppelin: 0, altri: 0 }; let reach10 = 0, win = 0, megaPopD = [], phaseAt = [], heartsAt10 = [];
 for (let i = 0; i < N; i++) {
   const R = rng(1000*7 + i*7919 + 90*31 + 6);

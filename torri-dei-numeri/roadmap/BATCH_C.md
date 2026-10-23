@@ -96,6 +96,8 @@ top of batch A on `claude/funny-cannon-wst27f`. If `torri-dei-numeri/` or v1.2 i
 ## Done (v1.3)
 Batch C shipped as v1.3 (see `CHANGELOG.md` and `CLAUDE.md` → "Mondo 7" and "Re dei Mostriciattoli").
 Open points for a future batch:
-- Mondo 7 is too easy with the Caserma in the team (93–94% at 90%/6 s vs 61% with cannone+catapulta+fiamma+tesla).
+- Mondo 7 retuned for the Caserma team (catapulta+fiamma+tesla+caserma): 70% at 90%/6 s (knights; 63% astronauts).
+  The cause was never the Caserma but the Tesla; Tesla-heavy teams (fiamma+tesla+caserma) are still >90%, the older
+  cannone+catapulta+fiamma+tesla team is 36%. A Tesla rework is the open lever (see CLAUDE.md → Bilanciamento).
 - The Re's Zeppelins come out of the cave, not out of the Re: released next to him they leaked straight into the castle.
 - No skins yet for Lanciafiamme, Tesla, Caserma.

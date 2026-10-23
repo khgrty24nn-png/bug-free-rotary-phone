@@ -94,7 +94,7 @@ const Rules = (function () {
       { hp: 1.60, count: 1.15, boss: 1.46 },
       { hp: 1.75, count: 1.20, boss: 1.58 },
       { hp: 4.60, count: 1.25, boss: 3.77 },
-      { hp: 4.10, count: 1.25, boss: 1.70, mega: true }   // Mondo 7, il finale (boss basso: il Re ha già MEGA_HP_MUL)
+      { hp: 4.80, count: 1.25, boss: 1.45, mega: true }   // Mondo 7, il finale (boss basso: il Re ha già MEGA_HP_MUL)
     ],
     WAVE_HP0: 7, WAVE_HP_GROW: 1.25, WAVE_COUNT0: 8, WAVE_COUNT_STEP: 1.6,
     BOSS_HP: { 5: 350, 10: 1120 },
@@ -442,6 +442,7 @@ const Rules = (function () {
       e.alive = false;
       const bolts = e.mega ? C.BOLTS.mega : e.boss ? C.BOLTS.boss : 0;
       s.boltsRun += bolts;
+      if (e.mega) s.megaBeaten = true;   // il finale si può vincere anche se il Re entra nel castello
       ev && ev.push({ type: 'pop', x: p.x, y: p.y, tier: before, boss: e.boss, mega: !!e.mega, zep: !!e.zep, id: e.id, bolts });
       if (e.zep) releaseKids(s, e, ev);
       return;

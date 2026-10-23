@@ -395,7 +395,7 @@ ok(C.LOOKS.cavalieri.reach < C.LOOKS.astronauti.reach && C.LOOKS.cavalieri.dmg >
   ok(ev.filter(e => e.type === 'megaPhase').length === 2 && ev.filter(e => e.type === 'spawn' && e.megaKid).length === 2 * C.MEGA_ZEPS, 'solo due fasi in tutto');
   m.hp = 1; s.superMeter = C.SUPER_MAX; Rules.useSuper(s, ev);
   const pop = ev.find(e => e.type === 'pop' && e.mega);
-  ok(pop && pop.bolts === C.BOLTS.mega && !m.alive, 'Re scoppiato: bulloni speciali');
+  ok(pop && pop.bolts === C.BOLTS.mega && !m.alive && s.megaBeaten, 'Re scoppiato: bulloni speciali, partita segnata');
   // se entra nel castello costa 5 cuori, non tutti
   const s3 = arena(7, []);
   s3.queue = [{ at: 1e9, hp: 1, boss: false }];

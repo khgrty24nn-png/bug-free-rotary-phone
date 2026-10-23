@@ -58,7 +58,8 @@ const Results = (function () {
   function champion(s, bonus, first) {
     Snd.fanfare();
     $('#champ-cup').innerHTML = Art.ICONS.cup;
-    $('#champ-text').textContent = SAVE.name + ', hai battuto il Re dei Mostriciattoli e difeso tutti i castelli!' + (first ? ' Sei il Campione delle Torri!' : ' Ancora una volta!');
+    $('#champ-text').textContent = SAVE.name + (s.megaBeaten ? ', hai battuto il Re dei Mostriciattoli e difeso tutti i castelli!' : ', hai difeso il castello d\'oro dal Re dei Mostriciattoli!') +
+      (first ? ' Sei il Campione delle Torri!' : ' Ancora una volta!');
     let html = '';
     for (let m = 1; m <= MONDI_N; m++) html += `<div>${SAVE.medals[m] ? Art.medal(SAVE.medals[m]) : '<svg viewBox="0 0 40 48"><circle cx="20" cy="30" r="15" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="2.5" stroke-dasharray="4 4"/></svg>'}<span>${m}</span></div>`;
     $('#champ-medals').innerHTML = html;

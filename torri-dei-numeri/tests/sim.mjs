@@ -22,8 +22,8 @@ function rng(seed) {
 // squadra del giocatore tipico: Tesla (220) e Lanciafiamme (160) costano più di un mondo vinto,
 // quindi nei mondi 1–5 di solito non ci sono; al Mondo 6 ha messo da parte per il Lanciafiamme.
 const OWNED = { 1: ['cannone'], 2: ['cannone', 'catapulta'], 3: ['cannone', 'catapulta', 'mago'], 4: ['cannone', 'catapulta', 'mago'], 5: ['cannone', 'catapulta', 'mago'], 6: ['cannone', 'catapulta', 'mago', 'fiamma'],
-  // Mondo 7, il finale: ha comprato tutto e porta la squadra più forte da 4
-  7: ['cannone', 'catapulta', 'fiamma', 'tesla'] };
+  // Mondo 7, il finale: ha comprato tutto e porta le torri nuove (Lanciafiamme, Tesla, Caserma) più la Catapulta
+  7: ['catapulta', 'fiamma', 'tesla', 'caserma'] };
 // aspetto dei soldatini della Caserma: SIM_LOOK=astronauti (default cavalieri)
 const LOOK = process.env.SIM_LOOK || 'cavalieri';
 // "con tutte le torri": squadre forti da 4 (misurano quanto le torri nuove rendono facile il gioco).
@@ -173,11 +173,11 @@ if (allRows[6] !== undefined) {
   okAll = allRows[6] <= 0.92;
   console.log(`Obiettivo Mondo 6 con tutte le torri (90%, 6s): non oltre ~90% (la squadra migliore) → ${pct(allRows[6])} ${okAll ? '✓' : '✗'}`);
 }
-// Mondo 7 (il finale, squadra "tutte le torri"): ~55–65% al primo colpo, e non si perde solo contro il Re
+// Mondo 7 (il finale, squadra con la Caserma): ~70% al primo colpo, e non si perde solo contro il Re
 const m7 = rows.find(r => r.m === 7 && r.acc === 0.9 && r.T === 6);
 let ok7 = true;
 if (m7) {
-  ok7 = m7.win >= 0.5 && m7.win <= 0.7 && m7.where10 < 0.8;
-  console.log(`Obiettivo Mondo 7 (90%, 6s): vince ~55–65% e l'ondata 10 non è l'unico ostacolo → ${pct(m7.win)}, perse all'ondata 10: ${pct(m7.where10)} delle sconfitte ${ok7 ? '✓' : '✗'}`);
+  ok7 = m7.win >= 0.62 && m7.win <= 0.78 && m7.where10 < 0.8;
+  console.log(`Obiettivo Mondo 7 (90%, 6s, con la Caserma): vince ~70% e l'ondata 10 non è l'unico ostacolo → ${pct(m7.win)}, perse all'ondata 10: ${pct(m7.where10)} delle sconfitte ${ok7 ? '✓' : '✗'}`);
 }
 if (!(ok1 && ok6 && okAll && ok7)) process.exitCode = 1;
