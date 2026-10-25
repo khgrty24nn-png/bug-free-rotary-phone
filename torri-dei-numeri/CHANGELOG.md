@@ -1,5 +1,15 @@
 # Novità
 
+## v1.4.1 — Mondo 6 più gentile nelle ultime ondate (ottobre 2026)
+
+- Nel Mondo 6 (Vulcano) le ondate 8, 9 e 10 erano troppo forti: anche con **tutte le torri al massimo** i palloncini gialli
+  arrivavano al castello, e si vinceva solo rispondendo molto in fretta (nel Mondo 6 le domande sono problemi da leggere!).
+- Ora i mostriciattoli di quelle ondate hanno meno vita: ondata 8 −35%, ondata 9 −50%, ondata 10 −20% (anche il boss).
+  Con le torri al massimo, rispondendo con calma (una risposta ogni 15 secondi), le ondate 8 e 9 si superano quasi sempre
+  e nella 10 al massimo entra il boss.
+- Simulazione: il Mondo 6 a 9 risposte giuste su 10 si vince il 96% delle volte (prima 63%), a 8 su 10 il 46% (prima 14%).
+  L'ondata più dura del Mondo 6 adesso è la 7. Gli altri mondi non cambiano.
+
 ## v1.4 — Sorprese: il Palloncino Regalo, il castello che cresce e la Nuova avventura (ottobre 2026)
 
 Ciao Paolo! Tre novità per tenere viva la voglia di giocare.

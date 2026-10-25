@@ -96,7 +96,8 @@ const Rules = (function () {
       { hp: 0.95, count: 1.10, boss: 0.96 },
       { hp: 1.60, count: 1.15, boss: 1.46 },
       { hp: 1.75, count: 1.20, boss: 1.58 },
-      { hp: 4.60, count: 1.25, boss: 3.77 },
+      // waves: vita ridotta in singole ondate (Mondo 6: le ondate 8–10 erano un muro di palloncini gialli)
+      { hp: 4.60, count: 1.25, boss: 3.77, waves: { 8: 0.65, 9: 0.5, 10: 0.8 } },
       { hp: 4.80, count: 1.25, boss: 1.45, mega: true }   // Mondo 7, il finale (boss basso: il Re ha già MEGA_HP_MUL)
     ],
     WAVE_HP0: 7, WAVE_HP_GROW: 1.25, WAVE_COUNT0: 8, WAVE_COUNT_STEP: 1.6,
@@ -197,13 +198,14 @@ const Rules = (function () {
     const gap = Math.max(C.GAP_MIN, C.GAP0 - 0.06 * (w - 1));
     // la difficoltà del mondo entra piano: prime ondate più morbide
     const ramp = 0.15 + 0.85 * (w - 1) / (C.WAVES - 1);
-    const mult = 1 + (M.hp - 1) * ramp;
+    const waveMul = (M.waves && M.waves[w]) || 1;
+    const mult = (1 + (M.hp - 1) * ramp) * waveMul;
     if (isBossWave(w)) {
       // qualche cucciolo davanti, poi il boss con la corona
       const pups = w === 5 ? 4 : 6;
       const pupHp = Math.max(1, Math.round(C.WAVE_HP0 * mult * Math.pow(C.WAVE_HP_GROW, w - 3)));
       for (let i = 0; i < pups; i++) list.push({ at: i * gap, hp: pupHp, boss: false });
-      const bossHp = Math.round(C.BOSS_HP[w] * (1 + (M.boss - 1) * ramp));
+      const bossHp = Math.round(C.BOSS_HP[w] * (1 + (M.boss - 1) * ramp) * waveMul);
       if (isMegaWave(mondo, w)) {
         // il Re dei Mostriciattoli: si porta dietro gli Zeppelin delle sue due "fasi"
         const avg = C.WAVE_HP0 * mult * Math.pow(C.WAVE_HP_GROW, w - 1);

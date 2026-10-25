@@ -165,13 +165,14 @@ const m1 = rows.find(r => r.m === 1 && r.acc === 0.8 && r.T === 6);
 const m6 = rows.find(r => r.m === 6 && r.acc === 0.9 && r.T === 6);
 if (!m1 || !m6) process.exit(0);
 const ok1 = m1.win >= 0.95 && m1.lostMed <= 3;
-const ok6 = m6.win >= 0.55 && m6.win <= 0.75;
+const ok6 = m6.win >= 0.85;
 console.log(`\nObiettivo Mondo 1 (80%, 6s): vince ≥95% e perde ≤3 cuori → ${pct(m1.win)} vittorie, ${m1.lostMed} cuori persi (mediana) ${ok1 ? '✓' : '✗'}`);
-console.log(`Obiettivo Mondo 6 (90%, 6s): vince ~60–70% al primo colpo → ${pct(m6.win)} ${ok6 ? '✓' : '✗'}`);
+console.log(`Obiettivo Mondo 6 (90%, 6s): almeno 85% (ondate 8–10 alleggerite: torri al massimo le reggono anche con risposte lente) → ${pct(m6.win)} ${ok6 ? '✓' : '✗'}`);
 let okAll = true;
-if (allRows[6] !== undefined) {
-  okAll = allRows[6] <= 0.92;
-  console.log(`Obiettivo Mondo 6 con tutte le torri (90%, 6s): non oltre ~90% (la squadra migliore) → ${pct(allRows[6])} ${okAll ? '✓' : '✗'}`);
+// il mondo "difficile" adesso è il 7 (il 6 è stato alleggerito apposta): lì le torri nuove non devono rendere tutto banale
+if (allRows[7] !== undefined) {
+  okAll = allRows[7] <= 0.85;
+  console.log(`Obiettivo Mondo 7 con tutte le torri (90%, 6s): non oltre ~85% (la squadra migliore) → ${pct(allRows[7])} ${okAll ? '✓' : '✗'}`);
 }
 // Mondo 7 (il finale, squadra con la Caserma): ~70% al primo colpo, e non si perde solo contro il Re
 const m7 = rows.find(r => r.m === 7 && r.acc === 0.9 && r.T === 6);

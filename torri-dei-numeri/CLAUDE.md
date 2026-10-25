@@ -125,7 +125,14 @@ hanno lunghezze diverse (Neve 900, Vulcano 1320). La difficoltà di ogni mondo e
 Mondo 7: squadra `OWNED[7]` = catapulta+fiamma+tesla+caserma (le torri nuove: quella che un bambino porta al finale).
 Obiettivo (deciso in revisione): 90%/6 s **~70%** al primo colpo, e l'ondata 10 non dev'essere l'unico posto dove si perde
 (controllo `ok7` nella sim: 62–78% e `where10` < 80%). `C.MONDI[6]` = hp 4,8, boss 1,45 (basso: il Re moltiplica già per
-`MEGA_HP_MUL`; vale anche per il boss dell'ondata 5). Verificato (400 partite): 70% cavalieri, 63% astronauti, ondata 10 = 43%
+`MEGA_HP_MUL`; vale anche per il boss dell'ondata 5).
+**Mondo 6, ondate 8–10 alleggerite** (v1.4.1, su segnalazione: con tutte le torri al massimo l'ondata 8 non si vinceva):
+`C.MONDI[5].waves` = { 8: 0,65, 9: 0,5, 10: 0,8 } moltiplica la vita di palloncini, Zeppelin e boss di quell'ondata (`waveMul`
+in `waveSpec`; vale per qualunque mondo). Il motivo: al Mondo 6 un giocatore tipico ha già tutte le torri al massimo all'ondata 8,
+e da lì in poi vinceva solo con i bombardamenti (uno ogni 5 risposte "in più"); la sim risponde ogni ~6 s, ma i **problemi** si
+leggono lentamente. Con una risposta ogni 15 s e torri al massimo, prima: ondata 8 superata 72% (−7 cuori), ondata 9 1%; ora ~100%.
+Risultato sim: Mondo 6 a 90% 96%, a 80% 46% (ora il muro è l'ondata 7: 45% delle sconfitte). Il controllo "con tutte le torri"
+della sim adesso guarda il Mondo 7 (≤ ~85%). Verificato (400 partite): 70% cavalieri, 63% astronauti, ondata 10 = 43%
 delle sconfitte; la squadra cannone+catapulta+fiamma+tesla fa 36%.
 **Attenzione, già misurato**: non è la Caserma a rendere facile il Mondo 7, è la **Tesla** (fiamma+tesla da sole 96% con hp 4,1;
 fiamma+tesla+caserma con soldatini a danno zero 48%, con danno normale 98%). Ridurre il danno dei soldatini sul Re non cambia niente,
