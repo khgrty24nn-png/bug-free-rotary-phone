@@ -36,7 +36,7 @@ function toast(msg) {
 
 /* ---------------- salvataggio ---------------- */
 const SAVE_KEY = 'torri-dei-numeri-v1';
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 const MONDI_N = 7;            // mondi in tutto (il 7 è il gran finale)
 const ALL_TABLES = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 const DEFAULT_SAVE = {
@@ -55,7 +55,8 @@ const DEFAULT_SAVE = {
   facts: {},                   // { "7x8": { ok, ko } } tabelline
   totals: { popped: 0, bosses: 0, megas: 0, gifts: 0, adventures: 0, right: 0, answers: 0, waves: 0, built: 0 },
   settings: { tables: ALL_TABLES.slice(), sound: true, fast: false },
-  run: null                    // partita in corso { mondo, snap, bolts }
+  run: null,                   // partita in corso { mondo, snap, bolts }
+  savedAt: 0                   // quando è cambiato l'ultima volta (ms): tra due copie vince la più recente (Cloud)
 };
 
 let storageOK = true;
@@ -101,6 +102,7 @@ function migrate(raw) {
   // v1.3: i mondi diventano 7 (sblocchi e medaglie fino a MONDI_N, qui sopra) e c'è il contatore totals.megas,
   // che per i salvataggi vecchi parte da 0. Chi aveva già vinto il Mondo 6 trova il finale aperto.
   if ((raw.v || 0) < 4 && s.medals[6] && s.unlocked < MONDI_N) s.unlocked = MONDI_N;
+  if (Number.isFinite(+raw.savedAt) && +raw.savedAt > 0) s.savedAt = +raw.savedAt;
   if (raw.run && typeof raw.run === 'object' && raw.run.snap && Array.isArray(raw.run.snap.towers) && +raw.run.mondo >= 1 && +raw.run.mondo <= s.unlocked) s.run = raw.run;
   s.v = SAVE_VERSION;
   return s;
@@ -116,13 +118,87 @@ function teamFor(save) {
   return t.length ? t : save.owned.slice(0, Rules.C.TEAM_MAX);
 }
 
+// v1.5, una volta sola (richiesta di papà): chi aveva già un salvataggio trova il Mondo 6 finito e il finale
+// (Mondo 7) aperto. Il Mondo 6 riceve almeno il bronzo; tutto il resto resta com'era.
+// Non tocca un salvataggio nuovo né "Cancella i progressi" (migrate(null)), né quelli già alla versione 5.
+function upgradeLoaded(raw, s) {
+  if (!raw || typeof raw !== 'object' || (raw.v || 0) >= 5) return s;
+  s.unlocked = Math.max(s.unlocked, MONDI_N);
+  s.medals[6] = Math.max(s.medals[6] || 0, 1);
+  return s;
+}
 function loadSave() {
   const txt = readStore();
   if (!txt) return migrate(null);
-  try { return migrate(JSON.parse(txt)); } catch (e) { return migrate(null); }
+  let raw = null;
+  try { raw = JSON.parse(txt); } catch (e) { return migrate(null); }
+  return upgradeLoaded(raw, migrate(raw));
 }
 let SAVE = null;
-function persist() { if (SAVE) writeStore(JSON.stringify(SAVE)); }
+// contenuto del salvataggio senza la data: serve a capire se è davvero cambiato qualcosa
+function saveContent(s) { return JSON.stringify(Object.assign({}, s, { savedAt: 0 })); }
+let lastContent = '';
+function persist() {
+  if (!SAVE) return;
+  const c = saveContent(SAVE);
+  if (c !== lastContent) { lastContent = c; SAVE.savedAt = Date.now(); Cloud.push(); }
+  writeStore(JSON.stringify(SAVE));
+}
+
+/* ---------------- salvataggio nell'account claude.ai (capability db) ----------------
+   Una copia privata per chi gioca in data/users/<id>/salvataggio, così i progressi restano anche
+   cambiando dispositivo o browser. localStorage resta la copia veloce e la riserva.
+   All'apertura vince la copia più recente (savedAt). Fuori da claude.ai, o senza account, è spenta. */
+const Cloud = (function () {
+  let ref = null, writing = false, again = false, timer = 0, state = 'off';
+  function push() {
+    if (!ref) return;
+    clearTimeout(timer);
+    timer = setTimeout(flush, 2000);
+  }
+  async function flush() {
+    clearTimeout(timer);
+    if (!ref || !SAVE) return;
+    if (writing) { again = true; return; }
+    writing = true;
+    try {
+      await ref.set({ json: JSON.stringify(SAVE), savedAt: SAVE.savedAt, v: SAVE_VERSION });
+      state = 'on';
+    } catch (e) {
+      // niente permesso di scrittura (chi può solo guardare) o accesso tolto: resta solo il browser
+      const code = e && e.code;
+      if (code === 'invalid_argument' || code === 'revoked' || code === 'not_granted' || code === 'capability_disabled') { ref = null; state = 'off'; }
+    }
+    writing = false;
+    if (again) { again = false; flush(); }
+  }
+  // onNewer(save): chiamata se nell'account c'è una copia più recente di quella del browser
+  async function init(onNewer) {
+    try {
+      if (!window.claude || typeof window.claude.use !== 'function') return;
+      const both = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+      const db = both[0], user = both[1];
+      if (!db || !user) return;
+      const id = await user.id();
+      if (!id) return;
+      const r = db.doc('data/users/' + id + '/salvataggio');
+      const snap = await r.get();
+      ref = r; state = 'on';
+      const body = snap.exists ? snap.data() : null;
+      let remote = null;
+      if (body && typeof body.json === 'string') { try { remote = JSON.parse(body.json); } catch (e) { remote = null; } }
+      const remoteAt = remote && Number.isFinite(+remote.savedAt) ? +remote.savedAt : 0;
+      if (remote && remoteAt > (SAVE.savedAt || 0)) onNewer(remote);
+      else if (!remote || (SAVE.savedAt || 0) > remoteAt) flush();
+    } catch (e) { ref = null; state = 'off'; }
+  }
+  try {
+    // chiudendo o nascondendo la pagina non si aspettano i 2 secondi
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+    window.addEventListener('pagehide', () => flush());
+  } catch (e) { /* ok */ }
+  return { init, push, flush, state: () => state };
+})();
 function addBolts(n) {
   if (!n) return;
   SAVE.bolts += n;

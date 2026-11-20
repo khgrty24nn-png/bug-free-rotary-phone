@@ -319,7 +319,10 @@ const UI = (function () {
       .sort((a, b) => (a.f.ok / (a.f.ok + a.f.ko)) - (b.f.ok / (b.f.ok + b.f.ko)) || b.f.ko - a.f.ko).slice(0, 12);
     html += '<h3 style="margin-top:12px">Da ripassare</h3><p>Le tabelline sbagliate più spesso. Il gioco le ripropone da solo.</p><div class="facts">' +
       (hard.length ? hard.map(x => `<span>${x.k.replace('x', ' × ')} <small>(${x.f.ko} err.)</small></span>`).join('') : '<small style="color:var(--muted)">Nessuna, per ora!</small>') + '</div></div>';
-    html += '<div class="box"><h3>Impostazioni</h3>' + (storageOK ? '' : '<p style="color:#ffb0b0">Il salvataggio non è disponibile in questo browser: i progressi durano finché la pagina resta aperta.</p>') +
+    const where = Cloud.state() === 'on' ? '<p style="color:#9ff0b8">✓ I progressi sono salvati nel tuo account claude.ai: si ritrovano anche su un altro dispositivo.</p>'
+      : storageOK ? '<p>I progressi sono salvati in questo browser. Aprendo il gioco da claude.ai con il tuo account si salvano anche nell\'account.</p>'
+      : '<p style="color:#ffb0b0">Il salvataggio non è disponibile in questo browser: i progressi durano finché la pagina resta aperta.</p>';
+    html += '<div class="box"><h3>Impostazioni</h3>' + where +
       '<div class="row"><button class="btn blue js-sound-toggle"></button><button class="btn danger" id="papa-reset">Cancella i progressi</button></div>' +
       '<p style="margin-top:10px">Domande senza timer, errori senza punizioni: dopo un errore il gioco mostra la risposta giusta e la ripropone poco dopo.</p></div>';
     box.innerHTML = html;

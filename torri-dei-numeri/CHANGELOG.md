@@ -1,5 +1,17 @@
 # Novità
 
+## v1.5 — I progressi restano nell'account (novembre 2026)
+
+- **Salvataggio nell'account claude.ai**: aprendo il gioco da claude.ai con il tuo account, i progressi di Filippo
+  (mondi, medaglie, torri, stili, bulloni, statistiche) si salvano anche nell'account, in uno spazio privato.
+  Così restano anche cambiando computer, tablet o browser, o se la cronologia del browser viene cancellata.
+  Il salvataggio nel browser resta come riserva; quando le due copie sono diverse vince la più recente
+  ("Ho ritrovato i progressi di Filippo!").
+- Nella pagina **Per papà** si vede dove sono salvati i progressi.
+- **Filippo parte dal gran finale**: alla prima apertura di questa versione il Mondo 6 risulta finito (almeno il bronzo,
+  se non aveva già una medaglia) e il **Mondo 7** è aperto. Torri, stili, bulloni e il resto non cambiano. Succede una
+  volta sola: "Nuova avventura" e "Cancella i progressi" funzionano come prima.
+
 ## v1.4.1 — Mondo 6 più gentile nelle ultime ondate (ottobre 2026)
 
 - Nel Mondo 6 (Vulcano) le ondate 8, 9 e 10 erano troppo forti: anche con **tutte le torri al massimo** i palloncini gialli

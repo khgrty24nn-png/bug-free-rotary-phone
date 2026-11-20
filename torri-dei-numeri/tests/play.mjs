@@ -16,7 +16,10 @@ const KEY = 'torri-dei-numeri-v1';
 const launchOpts = {};
 if (existsSync('/opt/pw-browsers/chromium')) {
   // ambiente cloud: Chromium preinstallato
-  try { launchOpts.executablePath = chromium.executablePath(); if (!existsSync(launchOpts.executablePath)) delete launchOpts.executablePath; } catch (e) { /* ok */ }
+  // se la versione attesa da Playwright non c'è, si usa quella preinstallata
+  let exe = null;
+  try { exe = chromium.executablePath(); } catch (e) { /* ok */ }
+  launchOpts.executablePath = exe && existsSync(exe) ? exe : '/opt/pw-browsers/chromium';
 }
 const browser = await chromium.launch(launchOpts);
 let fails = 0;
@@ -35,6 +38,23 @@ async function newPage(width, height, opts = {}) {
       if (!sessionStorage.getItem('seeded')) { localStorage.setItem(key, seed); sessionStorage.setItem('seeded', '1'); }
     }
   }, [opts.seed === undefined ? null : opts.seed, !!opts.noStorage, KEY]);
+  if (opts.fake) {
+    // finto claude.ai: capability db (in memoria) e user, come li vede il gioco dentro un Artifact
+    await ctx.addInitScript(fake => {
+      window.__fakeStore = fake.store || {};
+      window.__fakeWrites = [];
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      window.claude = { use: async name => {
+        await wait(80);
+        if (name === 'user') return { id: async () => 'u-test' };
+        if (name === 'db') return { doc: path => ({
+          get: async () => { const v = window.__fakeStore[path]; return { exists: !!v, data: () => v }; },
+          set: async d => { await wait(20); if (fake.reject) throw { code: 'invalid_argument', message: 'no' }; window.__fakeWrites.push({ path, at: Date.now(), d }); window.__fakeStore[path] = d; }
+        }) };
+        return null;
+      } };
+    }, opts.fake);
+  }
   const page = await ctx.newPage();
   page.on('pageerror', e => { errors.push(e.message); console.log('  PAGE ERROR: ' + e.message); });
   page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|net::|fonts/.test(m.text())) { errors.push(m.text()); console.log('  CONSOLE: ' + m.text()); } });
@@ -242,7 +262,7 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
 // ---- torri nuove e Zeppelin: squadra scelta nel setup, fulmine, fiamme, scoppio ----
 for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
   console.log(`\n== torri nuove ${tag}`);
-  const seed = JSON.stringify({ v: 2, unlocked: 2, owned: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla'], team: ['cannone', 'catapulta', 'mago'], totals: { waves: 5 } });
+  const seed = JSON.stringify({ v: 5, unlocked: 2, owned: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla'], team: ['cannone', 'catapulta', 'mago'], totals: { waves: 5 } });
   const { page, ctx } = await newPage(W, H, { seed });
   await page.evaluate(() => window.__tdn.ui.setup(2));
   await tick(page, 150);
@@ -310,7 +330,7 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
 // ---- Caserma: comprata nel Garage, aspetto scelto lì, un'ondata con ciascun aspetto ----
 console.log('\n== Caserma');
 {
-  const seed = JSON.stringify({ v: 2, bolts: 400, unlocked: 2, owned: ['cannone', 'catapulta', 'mago'], team: ['cannone', 'catapulta', 'mago'], totals: { waves: 5 } });
+  const seed = JSON.stringify({ v: 5, bolts: 400, unlocked: 2, owned: ['cannone', 'catapulta', 'mago'], team: ['cannone', 'catapulta', 'mago'], totals: { waves: 5 } });
   const { page, ctx } = await newPage(400, 860, { seed });
   await page.click('#scr-home .js-garage');
   await tick(page, 150);
@@ -381,7 +401,7 @@ console.log('\n== Caserma');
 // ---- Mondo 7: domande miste, il Re dei Mostriciattoli, il Campione delle Torri ----
 for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
   console.log(`\n== Mondo 7 ${tag}`);
-  const seed = JSON.stringify({ v: 4, name: 'Filippo', unlocked: 7, medals: { 1: 3, 2: 2, 3: 2, 4: 1, 5: 2, 6: 1 }, owned: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla', 'caserma'], team: ['cannone', 'fiamma', 'tesla', 'caserma'], caserma: 'cavalieri', totals: { waves: 30 } });
+  const seed = JSON.stringify({ v: 5, name: 'Filippo', unlocked: 7, medals: { 1: 3, 2: 2, 3: 2, 4: 1, 5: 2, 6: 1 }, owned: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla', 'caserma'], team: ['cannone', 'fiamma', 'tesla', 'caserma'], caserma: 'cavalieri', totals: { waves: 30 } });
   const { page, ctx } = await newPage(W, H, { seed });
   await page.evaluate(() => window.__tdn.ui.setup(7));
   await tick(page, 150);
@@ -446,7 +466,7 @@ for (const [W, H, tag] of [[400, 860, 'phone'], [1280, 820, 'desktop']]) {
 // ---- v1.4: Palloncino Regalo, castello della home che cresce, Nuova avventura ----
 console.log('\n== Palloncino Regalo, home, Nuova avventura');
 {
-  const seed = JSON.stringify({ v: 4, name: 'Filippo', bolts: 333, unlocked: 7, medals: { 1: 3, 2: 2, 3: 3, 4: 1, 5: 2, 6: 1, 7: 2 }, owned: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla', 'caserma'], team: ['cannone', 'catapulta', 'tesla', 'caserma'], skins: ['occhiali'], equipped: ['occhiali'], caserma: 'astronauti', totals: { waves: 70, megas: 1, popped: 2000 } });
+  const seed = JSON.stringify({ v: 5, name: 'Filippo', bolts: 333, unlocked: 7, medals: { 1: 3, 2: 2, 3: 3, 4: 1, 5: 2, 6: 1, 7: 2 }, owned: ['cannone', 'catapulta', 'mago', 'fiamma', 'tesla', 'caserma'], team: ['cannone', 'catapulta', 'tesla', 'caserma'], skins: ['occhiali'], equipped: ['occhiali'], caserma: 'astronauti', totals: { waves: 70, megas: 1, popped: 2000 } });
   const { page, ctx } = await newPage(400, 860, { seed });
   await tick(page, 200);
   // home: 7 bandierine (3 d'oro), castello d'oro, il Re amico con il fumetto
@@ -517,6 +537,56 @@ console.log('\n== Palloncino Regalo, home, Nuova avventura');
   await ctx.close();
 }
 
+// ---- salvataggio nell'account claude.ai (capability db, qui finta) ----
+console.log('\n== salvataggio nell\'account');
+{
+  const DOC = 'data/users/u-test/salvataggio';
+  // 1) nell'account c'è una partita più recente (altro dispositivo): il gioco la riprende
+  const remote = { v: 5, name: 'Filippo', bolts: 77, unlocked: 5, medals: { 1: 3, 2: 2, 3: 1, 4: 1 }, owned: ['cannone', 'catapulta', 'mago'], savedAt: Date.now() };
+  const local = JSON.stringify({ v: 5, name: 'Filippo', bolts: 5, unlocked: 1, savedAt: 1000 });
+  {
+    const { page, ctx } = await newPage(400, 860, { seed: local, fake: { store: { [DOC]: { json: JSON.stringify(remote), savedAt: remote.savedAt, v: 4 } } } });
+    await page.waitForFunction(() => window.__tdn.save().unlocked === 5, null, { timeout: 5000 }).catch(() => {});
+    const sv = await page.evaluate(() => ({ u: window.__tdn.save().unlocked, b: window.__tdn.save().bolts, ls: JSON.parse(localStorage.getItem('torri-dei-numeri-v1')).unlocked, home: document.querySelector('.js-bolts').textContent, toast: document.getElementById('toast').textContent }));
+    check(sv.u === 5 && sv.b === 77 && sv.ls === 5 && sv.home === '77', 'account più recente: i progressi vengono ripresi (' + JSON.stringify(sv) + ')');
+    check(/ritrovato/.test(sv.toast), 'avviso "Ho ritrovato i progressi"');
+    check(await page.evaluate(() => window.__fakeWrites.length === 0), 'riprendere i progressi non riscrive l\'account');
+    await page.click('.js-papa');
+    check(/account claude\.ai/.test(await page.locator('#papa').textContent()), 'pagina di papà: "salvati nel tuo account"');
+    await shot(page, 'phone-papa-account');
+    await ctx.close();
+  }
+  // 2) il browser è più recente (o l'account è vuoto): la copia sale nell'account, poi solo quando cambia qualcosa
+  {
+    const seed = JSON.stringify({ v: 5, name: 'Filippo', bolts: 200, unlocked: 3, owned: ['cannone'], savedAt: Date.now() });
+    const { page, ctx } = await newPage(400, 860, { seed, fake: {} });
+    await page.waitForFunction(() => window.__fakeWrites.length >= 1, null, { timeout: 5000 }).catch(() => {});
+    const w1 = await page.evaluate(d => { const w = window.__fakeWrites; const last = w[w.length - 1]; return { n: w.length, path: last && last.path, save: last && JSON.parse(last.d.json) }; }, DOC);
+    check(w1.n === 1 && w1.path === DOC && w1.save.bolts === 200 && w1.save.unlocked === 3, 'browser più recente: la copia sale nell\'account (' + w1.n + ' scrittura)');
+    await tick(page, 2600);
+    check(await page.evaluate(() => window.__fakeWrites.length) === 1, 'nessuna scrittura se non cambia niente');
+    // compra la Catapulta: una sola scrittura dopo la pausa, con i dati nuovi
+    await page.click('#scr-home .js-garage');
+    await page.click('#garage .item[data-id="catapulta"] .btn');
+    await tick(page, 2800);
+    const w2 = await page.evaluate(() => { const w = window.__fakeWrites; return { n: w.length, save: JSON.parse(w[w.length - 1].d.json) }; });
+    check(w2.n === 2 && w2.save.bolts === 140 && w2.save.owned.indexOf('catapulta') >= 0, 'dopo un acquisto l\'account si aggiorna (una scrittura, ' + w2.n + ' in tutto)');
+    await ctx.close();
+  }
+  // 3) chi non può scrivere (o un errore): si gioca lo stesso, salvando solo nel browser
+  {
+    const { page, ctx } = await newPage(400, 860, { fake: { reject: true } });
+    await tick(page, 600);
+    await page.click('.js-play');
+    await page.click('.mondo-card >> nth=0');
+    await page.click('.js-go');
+    await tick(page, 300);
+    await answerUntil(page, () => window.__tdn.state().phase === 'march', 6);
+    check(await page.evaluate(() => window.__tdn.state().towers.length === 3 && JSON.parse(localStorage.getItem('torri-dei-numeri-v1')).totals.right >= 3), 'senza permesso di scrittura nell\'account si gioca e si salva nel browser');
+    await ctx.close();
+  }
+}
+
 // ---- localStorage disabilitato: il gioco funziona lo stesso ----
 console.log('\n== localStorage disabilitato');
 {
@@ -533,14 +603,17 @@ console.log('\n== localStorage disabilitato');
 // ---- migrazioni / salvataggi strani ----
 console.log('\n== migrazioni');
 const scenarios = [
-  ['JSON rovinato', '{non è json', s => s.bolts === 0 && s.unlocked === 1 && s.v === 4 && Array.isArray(s.team) && !s.team.length && s.caserma === 'cavalieri'],
-  ['save v1.1 senza aspetto della Caserma', JSON.stringify({ v: 2, bolts: 12, owned: ['cannone', 'caserma'], team: ['caserma'] }), s => s.v === 4 && s.caserma === 'cavalieri' && s.owned.join() === 'cannone,caserma' && s.team.join() === 'caserma' && s.bolts === 12],
-  ['save v1.2 con il Mondo 6 vinto', JSON.stringify({ v: 3, bolts: 300, unlocked: 6, medals: { 5: 3, 6: 2 }, owned: ['cannone', 'caserma'], caserma: 'astronauti', totals: { popped: 900, bosses: 9 } }), s => s.v === 4 && s.unlocked === 7 && s.medals[6] === 2 && !s.medals[7] && s.totals.megas === 0 && s.totals.popped === 900 && s.caserma === 'astronauti'],
-  ['save v1.2 con il Mondo 6 ancora da vincere', JSON.stringify({ v: 3, unlocked: 6, medals: { 5: 1 } }), s => s.v === 4 && s.unlocked === 6],
+  ['JSON rovinato', '{non è json', s => s.bolts === 0 && s.unlocked === 1 && s.v === 5 && Array.isArray(s.team) && !s.team.length && s.caserma === 'cavalieri'],
+  ['save v1.1 senza aspetto della Caserma', JSON.stringify({ v: 2, bolts: 12, owned: ['cannone', 'caserma'], team: ['caserma'] }), s => s.v === 5 && s.caserma === 'cavalieri' && s.owned.join() === 'cannone,caserma' && s.team.join() === 'caserma' && s.bolts === 12],
+  ['save v1.2 con il Mondo 6 vinto', JSON.stringify({ v: 3, bolts: 300, unlocked: 6, medals: { 5: 3, 6: 2 }, owned: ['cannone', 'caserma'], caserma: 'astronauti', totals: { popped: 900, bosses: 9 } }), s => s.v === 5 && s.unlocked === 7 && s.medals[6] === 2 && !s.medals[7] && s.totals.megas === 0 && s.totals.popped === 900 && s.caserma === 'astronauti'],
+  ['save v1.2 con il Mondo 6 ancora da vincere', JSON.stringify({ v: 3, unlocked: 6, medals: { 5: 1 } }), s => s.v === 5 && s.unlocked === 7 && s.medals[6] === 1 && s.medals[5] === 1],
+  ['v1.4: finale aperto, Mondo 6 finito', JSON.stringify({ v: 4, bolts: 321, unlocked: 5, medals: { 1: 3, 2: 2, 5: 1 }, owned: ['cannone', 'tesla'], skins: ['cannone-arcobaleno'], totals: { gifts: 3 } }), s => s.v === 5 && s.unlocked === 7 && s.medals[6] === 1 && s.medals[1] === 3 && !s.medals[7] && s.bolts === 321 && s.owned.join() === 'cannone,tesla' && s.skins[0] === 'cannone-arcobaleno' && s.totals.gifts === 3],
+  ['v1.4: oro nel Mondo 6 resta oro', JSON.stringify({ v: 4, unlocked: 7, medals: { 6: 3 } }), s => s.medals[6] === 3 && s.unlocked === 7],
+  ['v1.5: Nuova avventura non riapre il finale', JSON.stringify({ v: 5, unlocked: 1, medals: { 6: 2, 7: 1 } }), s => s.unlocked === 1 && s.medals[6] === 2],
   ['finale salvato', JSON.stringify({ v: 4, unlocked: 7, medals: { 7: 3, 8: 2 }, totals: { megas: 2 }, run: { mondo: 7, snap: { wave: 9, hearts: 8, maxHearts: 10, towers: [], energy: 0, superMeter: 0, surplus: 0, nextType: 'cannone', owned: ['cannone'] } } }), s => s.unlocked === 7 && s.medals[7] === 3 && !s.medals[8] && s.totals.megas === 2 && s.run && s.run.mondo === 7],
   ['aspetto della Caserma salvato', JSON.stringify({ v: 3, owned: ['cannone', 'caserma'], caserma: 'astronauti' }), s => s.caserma === 'astronauti'],
   ['aspetto della Caserma sconosciuto', JSON.stringify({ v: 3, owned: ['cannone', 'caserma'], caserma: 'pirati' }), s => s.caserma === 'cavalieri'],
-  ['save v1.0 senza squadra', JSON.stringify({ v: 1, bolts: 7, owned: ['cannone', 'catapulta', 'mago'], unlocked: 3, run: { mondo: 2, snap: { wave: 3, hearts: 9, maxHearts: 10, towers: [{ spot: 0, type: 'catapulta', level: 2 }], energy: 0, superMeter: 3, surplus: 0, nextType: 'mago', owned: ['cannone', 'catapulta', 'mago'] } } }), s => s.v === 4 && s.team.length === 0 && s.owned.length === 3 && s.bolts === 7 && s.run && s.run.mondo === 2],
+  ['save v1.0 senza squadra', JSON.stringify({ v: 1, bolts: 7, owned: ['cannone', 'catapulta', 'mago'], unlocked: 3, run: { mondo: 2, snap: { wave: 3, hearts: 9, maxHearts: 10, towers: [{ spot: 0, type: 'catapulta', level: 2 }], energy: 0, superMeter: 3, surplus: 0, nextType: 'mago', owned: ['cannone', 'catapulta', 'mago'] } } }), s => s.v === 5 && s.team.length === 0 && s.owned.length === 3 && s.bolts === 7 && s.run && s.run.mondo === 2],
   ['squadra con torre non comprata', JSON.stringify({ v: 2, owned: ['cannone', 'mago'], team: ['tesla', 'mago', 'mago', 'laser'] }), s => s.team.join() === 'mago'],
   ['salvataggio senza versione e parziale', JSON.stringify({ bolts: 42, name: 'Pippo' }), s => s.bolts === 42 && s.name === 'Pippo' && s.owned[0] === 'cannone' && s.settings.tables.length === 9],
   ['tipi sbagliati', JSON.stringify({ v: 1, bolts: 'tanti', unlocked: 99, owned: ['laser', 'mago'], settings: { tables: [1, 7, 'x'] }, medals: { 1: 5, 2: 2 } }), s => s.bolts === 0 && s.unlocked === 7 && s.owned.join() === 'cannone,mago' && s.settings.tables.join() === '7' && !s.medals[1] && s.medals[2] === 2],
@@ -570,7 +643,7 @@ for (const [name, seed, ok] of scenarios) {
 // ---- reduced motion ----
 console.log('\n== prefers-reduced-motion');
 {
-  const seed = JSON.stringify({ v: 3, owned: ['cannone', 'caserma'], team: ['cannone', 'caserma'], caserma: 'cavalieri' });
+  const seed = JSON.stringify({ v: 5, owned: ['cannone', 'caserma'], team: ['cannone', 'caserma'], caserma: 'cavalieri' });
   const { page, ctx } = await newPage(400, 860, { reduced: true, seed });
   await page.click('.js-play');
   await page.click('.mondo-card >> nth=0');

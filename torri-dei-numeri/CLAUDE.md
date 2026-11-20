@@ -35,7 +35,8 @@ Tutti i `.js` finiscono in **una sola IIFE strict** (ordine = nome file). Niente
 - `npm run build` — build + controlli piattaforma (fallisce su doctype/html/head/body, URL esterni, alert/confirm/prompt, errori di sintassi)
 - `npm test` — build + unit + Playwright. **Poi guarda gli screenshot in `tests/screens/`**: i bug di layout non lanciano errori.
 - `npm run sim` — tabella completa (lenta, ~10–15 min). Per esplorare: `SIM_QUICK=1 SIM_ONLY=1,6 SIM_SET='{"WAVE_HP0":8}' node tests/sim.mjs 200`
-- Chromium nel cloud: `/opt/pw-browsers` (non fare `playwright install`).
+- Chromium nel cloud: `/opt/pw-browsers` (non fare `playwright install`). Se la versione attesa da Playwright non c'è,
+  `tests/play.mjs` usa `/opt/pw-browsers/chromium`. In un container nuovo prima `npm install`.
 
 ## Regole di design (dal feedback di Filippo — non negoziabili)
 
@@ -161,6 +162,18 @@ aggiungi un blocco `if ((raw.v || 0) < N)` in `migrate()` e uno scenario nella s
 `SAVE_VERSION` = 4 (v1.3: `unlocked` e medaglie fino a `MONDI_N` = 7, `totals.megas`; i salvataggi < 4 con la medaglia del Mondo 6 hanno il 7 già aperto). Prima: 3 (v1.1: campo `team`; i salvataggi v1 hanno squadra vuota = tutte le torri possedute, max 4.
 v1.2: campo `caserma` = aspetto dei soldatini, `'cavalieri'` per i salvataggi v1/v2 e per valori sconosciuti).
 Lo snapshot di una partita contiene `owned` = la squadra di allora: "Continua" usa quella, non quella del setup.
+`SAVE_VERSION` = 5 (v1.5): `upgradeLoaded(raw, s)`, chiamata da `loadSave()` e quando si riprende la copia dell'account, apre
+una volta sola il Mondo 7 e dà almeno il bronzo al Mondo 6 a chi aveva un salvataggio < 5 (richiesta di papà: Filippo riparte
+dal finale). Non vale per un salvataggio nuovo né per `migrate(null)` (Cancella i progressi). I test che provano funzioni del
+gioco usano semi `v: 5`; gli scenari di migrazione restano con le versioni vecchie.
+**Copia nell'account** (`Cloud` in 30-core, v1.5): con le capability `db` + `user` (dichiarate alla pubblicazione:
+`capabilities: { db: {}, user: {} }`) il salvataggio va anche in `data/users/<id>/salvataggio` = `{ json, savedAt, v }`,
+privato per chi gioca (regole di default: scrive chi è almeno Contributor, cioè il proprietario e chi ha quel livello).
+`persist()` aggiorna `SAVE.savedAt` solo se il contenuto cambia (`saveContent` senza la data) e chiede `Cloud.push()`:
+una scrittura dopo 2 s di pausa, una alla volta, subito su `visibilitychange`/`pagehide`. All'avvio `Cloud.init()`
+confronta `savedAt`: se l'account è più recente riprende quella copia (toast "Ho ritrovato i progressi"), altrimenti carica la
+locale. Fuori da claude.ai (`window.claude` assente), senza account o senza permesso di scrittura resta tutto nel browser.
+Test: `tests/play.mjs` → "salvataggio nell'account" con un `window.claude` finto (`newPage(..., { fake: { store, reject } })`).
 
 ## Convenzioni
 

@@ -3,7 +3,18 @@
    ============================================================ */
 function boot() {
   SAVE = loadSave();
+  lastContent = saveContent(SAVE);
   persist();
+  // copia nell'account: se è più recente (giocata su un altro dispositivo) si riprende quella
+  Cloud.init(remote => {
+    SAVE = upgradeLoaded(remote, migrate(remote));
+    lastContent = saveContent(SAVE);
+    writeStore(JSON.stringify(SAVE));
+    if (Game.isActive()) Game.stop();
+    $$('#tdn .overlay').forEach(o => { o.hidden = true; });
+    UI.home();
+    toast('Ho ritrovato i progressi di ' + SAVE.name + '!');
+  });
   // icone statiche
   const fill = (sel, svg) => $$(sel).forEach(n => { n.innerHTML = svg; });
   fill('.ico-bolt', Art.ICONS.bolt);

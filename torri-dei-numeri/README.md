@@ -26,6 +26,7 @@ Prima di ogni mondo si sceglie **la squadra**: fino a 4 torri da portare in batt
 La pagina **Per papà** mostra la precisione per argomento, per tabellina e le tabelline da ripassare.
 Ogni tanto passa un **Palloncino Regalo** con un premio a sorpresa; il castello della home cresce a ogni mondo vinto;
 con **Nuova avventura** (pagina Mondi) si riparte dal Mondo 1 tenendo torri, stili, bulloni e medaglie.
+Aperto da claude.ai con il proprio account, il gioco salva i progressi anche nell'account (si ritrovano su ogni dispositivo).
 
 ## Sviluppo
 
