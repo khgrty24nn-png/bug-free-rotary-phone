@@ -1,8 +1,8 @@
 // The sticker album: one page per area, one sticker per piste. A slot stays empty until somebody skis it.
 import { h, draw, fill, press } from '../dom.js';
-import { pages, BONUS, piste } from '../data.js';
-import { people, state } from '../store.js';
-import { runs, sum, progress } from '../stats.js';
+import { pages, BONUS } from '../data.js';
+import { people } from '../store.js';
+import { runs, progress } from '../stats.js';
 import { scene, disc, avatar } from '../art.js';
 import { t } from '../i18n.js';
 import { zoneName } from './log.js';
@@ -31,4 +31,3 @@ export function album(root) {
     !list.length && h('p.soft.center', { style: { 'margin-top': '40px' } }, t('nothing_here')));
   root.scrollTop = keep;
 }
-export { state, sum, piste };

@@ -1,7 +1,7 @@
 // The crew: who is ahead, and the diary of the days.
 import { h, draw, ico, fill, press } from '../dom.js';
 import { piste } from '../data.js';
-import { people, person, entries } from '../store.js';
+import { people, entries } from '../store.js';
 import { board, days, dayKey, dayNumber, sum, compare, today } from '../stats.js';
 import { avatar, disc, snowIcon } from '../art.js';
 import { t, fmt, hour, dateName } from '../i18n.js';
@@ -46,4 +46,3 @@ function line(e) {
     h('span.grow', {}, h('b.cut', { style: { display: 'block' } }, e.k === 'stop' ? e.h : p?.name ?? '?'), h('span.soft.small.cut', { style: { display: 'block' } }, [hour(e.t), e.k === 'snow' && t('s_' + e.s), e.src === 'gps' && t('by_gps'), e.note].filter(Boolean).join(' · '))),
     e.k === 'run' && e.s && draw(snowIcon(e.s, 'i')), n > 1 && h('span.times', {}, '×' + n), faces(e.w, 3));
 }
-export { person };

@@ -56,7 +56,7 @@ export function askStart() {
 }
 export function start(old = null) {
   rec = new Recorder(context(), DB.dem, heard);
-  if (old) { rec.points = old.points; rec.done = old.done; Object.assign(live, { found: old.found ?? 0, dist: old.dist ?? 0 }); } else Object.assign(live, { found: 0, dist: 0 });
+  if (old) { rec.points = old.points; rec.done = old.done; rec.told = old.told ?? []; Object.assign(live, { found: old.found ?? 0, dist: old.dist ?? 0 }); } else Object.assign(live, { found: 0, dist: 0 });
   Object.assign(live, { on: true, phase: 'wait', piste: null, lift: null, last: null }); follow = true;
   listen(); keepAwake(true).then(ok => { live.awake = ok; tell(); }); store(true); tell();
 }
@@ -70,7 +70,7 @@ export function stop(quiet = false) {
 export async function askStop() { if (await confirm(t('track_stop_q'), '', t('track_stop'))) stop(); }
 function store(now = false) {
   if (!live.on || (!now && Date.now() - savedAt < 15_000)) return; savedAt = Date.now();
-  try { box?.setItem(KEEP, JSON.stringify({ at: savedAt, points: rec.points.slice(rec.base), done: rec.done, found: live.found, dist: Math.round(live.dist) })); } catch { /* storage full: the recording lives on in memory */ }
+  try { box?.setItem(KEEP, JSON.stringify({ at: savedAt, points: rec.points.slice(rec.base), done: rec.done, told: rec.told, found: live.found, dist: Math.round(live.dist) })); } catch { /* storage full: the recording lives on in memory */ }
 }
 export function resume() {
   try { const o = JSON.parse(box?.getItem(KEEP) ?? 'null'); if (o && Date.now() - o.at < 4 * 3600_000 && navigator.geolocation) start(o); else box?.removeItem(KEEP); } catch { box?.removeItem(KEEP); }
@@ -122,7 +122,7 @@ export function dock() {
   return [ask, card].filter(Boolean);
 }
 function whichCard(q) {
-  const settle = id => { state.asks = state.asks.filter(x => x.id !== q.id); save(); if (id) { const { id: _, ask, slept, ...facts } = q; credit(id, facts); } changed('asks'); };
+  const settle = id => { state.asks = state.asks.filter(x => x.id !== q.id); save(); if (id) credit(id, certain(q, piste(id))); changed('asks'); };
   return h('div.ask', {}, h('div', {}, h('b', {}, t('which_was')), h('div.soft.small', {}, [hour(q.t), q.drop && `↓ ${q.drop} m`, q.slept && t('slept')].filter(Boolean).join(' · '))),
     h('div.opts', {}, q.ask.map(piste).filter(Boolean).map(p => h('button.opt', { onclick: () => settle(p.id) }, draw(disc(p, 'sm')), h('span.cut', {}, p.name))), h('button.opt', { style: { 'padding-left': '15px' }, onclick: async () => { const id = await pickPiste({ title: t('which_was'), hint: q.ask }); if (id) settle(id); } }, t('another')), h('button.opt', { style: { 'padding-left': '15px' }, onclick: () => settle(null) }, t('not_a_run'))));
 }
@@ -130,6 +130,11 @@ function snowCard(e) {
   const p = piste(e.p);
   return h('div.ask', {}, h('div.row', {}, draw(disc(p)), h('div.grow', {}, h('b', {}, t('snow_how')), h('div.soft.small.cut', {}, p.name)), h('button.x', { 'aria-label': t('close'), onclick: () => { live.ask = null; tell(); } }, ico('x'))),
     h('div.opts', {}, Object.keys(SNOW).map(s => h('button.opt', { onclick: () => { live.ask = null; update(e.id, { s }); play('pop'); toast(t('snow_thanks'), { art: draw(snowIcon(s)) }); tell(); } }, draw(snowIcon(s)), t('s_' + s)))));
+}
+/** An unsure recording has holes or detours in it: once we know the piste, its own length and drop are the better numbers. */
+function certain({ id: _, ask, slept, ...facts }, p) {
+  if (slept) { delete facts.dur; delete facts.vmax; }
+  return { ...facts, ...(p.len && { dist: p.len }), ...(p.drop && { drop: p.drop }) };
 }
 /** What the tracking card says now: [key of the picture, its maker, headline, small print]. */
 function status() {

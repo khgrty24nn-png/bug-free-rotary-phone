@@ -1,18 +1,17 @@
 // Writing things down: a run, a snow report, a hut break. Made for thumbs in half-frozen gloves.
 import { DB, piste, pages, huts, BONUS } from '../data.js';
-import { state, people, person, add, update, remove, restore, entries, addPiste, setPref } from '../store.js';
-import { trophies, unlocked, pisteStats, dayKey } from '../stats.js';
+import { state, people, person, add, update, remove, restore, entries, addPiste } from '../store.js';
+import { trophies, unlocked, pisteStats } from '../stats.js';
 import { h, sheet, toast, draw, ico, fill, press } from '../dom.js';
-import { SNOW, snowIcon, avatar, disc, icon } from '../art.js';
-import { t, metres, hour, ago } from '../i18n.js';
+import { SNOW, snowIcon, avatar, disc } from '../art.js';
+import { t, metres, hour } from '../i18n.js';
 import { play } from '../fx.js';
 import { party } from './party.js';
 import { editPerson } from './person.js';
-import { whereAmI, nearby } from './track.js';
+import { nearby } from './track.js';
 
 export const zoneName = z => z === 'own' ? t('own_page') : DB.zones.find(x => x.id === z)?.name ?? '';
 export const faces = (ids, max = 5) => h('span.faces', {}, ids.map(person).filter(Boolean).slice(0, max).map(p => draw(avatar(p))));
-const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function pisteRow(p, onclick, extra = null) {
   const n = pisteStats(p.id).times;
@@ -67,7 +66,7 @@ export function snowGrid(get, set) {
 }
 export function whoGrid(list) {
   const el = h('div.pick.who', { role: 'group', 'aria-label': t('who') });
-  const paint = () => fill(el, people().map(p => h('button', { 'aria-pressed': press(list.has(p.id)), onclick: () => { list.has(p.id) ? list.delete(p.id) : list.add(p.id); play('tap'); paint(); } }, draw(avatar(p)), h('span.cut', { style: { 'max-width': '66px' } }, p.name))),
+  const paint = () => fill(el, people().map(p => h('button', { 'aria-pressed': press(list.has(p.id)), onclick: () => { list.has(p.id) ? list.delete(p.id) : list.add(p.id); play('tap'); paint(); } }, draw(avatar(p)), h('span.cut', { style: { 'max-width': '100%' } }, p.name))),
     h('button', { onclick: async () => { const p = await editPerson(); if (p) { list.add(p.id); paint(); } } }, h('span', { style: { width: '50px', height: '51px', display: 'grid', 'place-items': 'center' } }, ico('plus')), t('add')));
   paint(); return el;
 }
@@ -106,11 +105,13 @@ export async function logRun(id = null) {
 }
 function swapTo(next) { document.querySelector('.sheet.in .close')?.click(); setTimeout(next, 60); }
 
-/** After any new run: undo in a toast, and a party if something was won. */
+/** After any new run: a party if something was won, and time to take it back. */
 export function finish(before, e) {
   const won = unlocked(before), p = piste(e.p), n = pisteStats(e.p).times;
-  if (!won.stickers.length) { play('pop'); toast(n > 1 ? t('saved_n', { x: p.name, n }) : t('saved_1', { x: p.name }), { art: draw(disc(p)), action: t('undo'), run: () => { remove(e.id); play('bye'); } }); }
-  party(won);
+  const note = ms => toast(n > 1 ? t('saved_n', { x: p.name, n }) : t('saved_1', { x: p.name }), { art: draw(disc(p)), action: t('undo'), ms, run: () => { remove(e.id); play('bye'); } });
+  if (won.stickers.length) return party(won).then(() => note(8000));
+  play('pop'); const hide = note(120_000);
+  return party(won).then(() => setTimeout(hide, 8000));
 }
 
 export async function logSnow(id = null) {
@@ -145,4 +146,3 @@ export function editEntry(id) {
   s = sheet({ title: p?.name ?? '?', tall: true, foot: h('div.row', {}, del, h('button.btn.main.grow', { onclick: () => { const v = form.value(), patch = {}; for (const k of Object.keys(v)) patch[k] = v[k]; const next = { ...e, ...patch }; Object.keys(next).forEach(k => next[k] === undefined && delete next[k]); state.log[id] = next; update(id, {}); s.close(); } }, t('save'))) },
     h('div.stack', {}, e.src === 'gps' && h('p.soft.small', {}, [t('by_gps'), ...numbers].join(' · ')), h('button.btn.wide', { onclick: async () => { const other = await pickPiste({ title: t('which_was') }); if (other) { update(id, { p: other }); s.close(); setTimeout(() => editEntry(id), 60); } } }, p && draw(disc(p, 'sm')), t('which_was'), ico('edit')), form.el));
 }
-export { cap, dayKey, ago, icon };

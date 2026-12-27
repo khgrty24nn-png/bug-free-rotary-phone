@@ -76,6 +76,30 @@ test('a live recording reports each run once, in order, with sane numbers', () =
   assert.deepEqual(lifts, day.filter(d => d.lift).map(d => d.lift));
 });
 
+test('breaks never count a run twice', () => {
+  const FG = 'l24', plans = {
+    'pause at 40%': [{ lift: FG }, { piste: '8', to: .4 }, { wait: 420 }, { piste: '8', from: .4 }, { lift: FG }, { piste: '9' }],
+    'pause at 80%': [{ lift: FG }, { piste: '8', to: .8 }, { wait: 420 }, { piste: '8', from: .8 }, { lift: FG }, { piste: '9' }],
+    'lunch at the bottom': [{ lift: FG }, { piste: '8' }, { wait: 3000 }, { lift: FG }, { piste: '8' }, { wait: 900 }],
+    'lunch indoors, poor reception': [{ lift: FG }, { piste: '8' }, { wait: 2700, blur: 25 }, { lift: FG }, { piste: '8' }],
+    'lunch half way, indoors': [{ lift: FG }, { piste: '9b', to: .5 }, { wait: 2700, blur: 25 }, { piste: '9b', from: .5 }, { lift: 'l3' }],
+    'two pauses': [{ lift: FG }, { piste: '9b', to: .55 }, { wait: 300 }, { piste: '9b', from: .55, to: .8 }, { wait: 300 }, { piste: '9b', from: .8 }, { lift: 'l3' }],
+    'two pistes with a pause between': [{ lift: 'l3' }, { piste: '15' }, { wait: 400 }, { piste: '14b' }, { wait: 300 }, { lift: FG }],
+    'hot chocolate at the nursery slope': [{ lift: 'l20' }, { piste: '7' }, { wait: 1500, blur: 25 }, { lift: 'l20' }, { piste: '7' }, { wait: 400 }],
+  };
+  for (const [name, plan] of Object.entries(plans)) for (const seed of [1, 2, 3]) {
+    const want = plan.filter((l, i) => l.piste && !l.from).map(l => l.piste), { points } = simulate(plan, { seed }), got = [];
+    let rec = new Recorder(ctx, dem, e => got.push(e));
+    points.forEach((p, i) => {
+      rec.push(p);
+      if (i % 700 === 699) { const old = JSON.parse(JSON.stringify({ points: rec.points.slice(rec.base), done: rec.done, told: rec.told })); rec = Object.assign(new Recorder(ctx, dem, e => got.push(e)), old); }   // the app was closed and opened again
+    });
+    rec.stop();
+    assert.deepEqual(runs(got).map(e => e.piste ?? e.ask[0]), want, `${name}, seed ${seed}`);          // one run or one question, never two
+    for (const e of runs(got)) assert.ok(e.dur < 1300, `${name}: ${e.piste} took ${e.dur}s, the break was counted`);
+  }
+});
+
 test('standing in the valley or driving home logs nothing', () => {
   const still = Array.from({ length: 1500 }, (_, i) => ({ t: 1e12 + i * 1000, lon: 11.1908 + Math.sin(i) * 2e-5, lat: 45.8928, acc: 8, alt: 1340, spd: 0 }));
   assert.equal(analyse(still, ctx, dem).events.length, 0);

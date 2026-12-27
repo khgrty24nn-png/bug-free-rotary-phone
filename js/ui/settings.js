@@ -1,6 +1,6 @@
 // Settings, backups, and the emergency card.
 import { h, sheet, ico, draw, fill, toast, confirm } from '../dom.js';
-import { state, setPref, shareable, merge, wipe, entries, save, replaceAll } from '../store.js';
+import { state, setPref, merge, wipe, entries, save, replaceAll } from '../store.js';
 import { piste } from '../data.js';
 import { badgeIcon } from '../art.js';
 import { toGpx } from '../codec.js';

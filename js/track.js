@@ -211,16 +211,25 @@ function topSpeed(pts, a, b) {
   return best * 3.6;
 }
 
-/** Skiing time: long stops (a hut, a lunch, a sleeping phone in the snack bar) do not count. */
+/** Skiing time: long stops do not count. Inside a hut the position wanders about, so longer stops may wander further. */
 function movingMs(pts, a, b) {
   let total = pts[b].t - pts[a].t, i = a;
   while (i < b) {
-    let j = i;
-    while (j < b && dist(pts[j + 1].xy, pts[i].xy) < 25) j++;
-    if (pts[j].t - pts[i].t > 180_000) total -= pts[j].t - pts[i].t;
-    i = Math.max(j, i + 1);
+    let next = i + 1;
+    for (const [reach, least] of [[90, 420_000], [25, 180_000]]) {
+      let j = i; while (j < b && dist(pts[j + 1].xy, pts[i].xy) < reach) j++;
+      if (pts[j].t - pts[i].t > least) { total -= pts[j].t - pts[i].t; next = Math.max(next, j); break; }
+    }
+    i = next;
   }
   return Math.max(0, total);
+}
+
+/** Lunch at the bottom is not part of the run: if they stood there for over a minute, it ended when they arrived. */
+function arrival(pts, a, b) {
+  let i = b;
+  while (i > a && dist(pts[i - 1].xy, pts[b].xy) < 30) i--;
+  return pts[b].t - pts[i].t > 60_000 ? i : b;
 }
 
 function describe(pts, a, b, dem) {
@@ -252,9 +261,9 @@ function descents(pts, a, b, ctx, dem, between = false) {
   const slept = track.some(q => q.gap);
   if (picked.length && picked.every(m => m.coreObs >= .5)) {
     return picked.map(m => {
-      const i0 = index(track[m.j0].t), i1 = index(track[m.j1].t), info = describe(pts, i0, i1, dem);
+      const i0 = index(track[m.j0].t), i1 = arrival(pts, i0, index(track[m.j1].t)), info = describe(pts, i0, i1, dem);
       return { type: 'run', piste: m.id, sure: true, a: i0, b: i1, ...info,
-               dist: Math.round((m.k1 - m.k0) * m.r.len / (m.r.pts.length - 1)), part: m.all };
+               dist: Math.round((m.k1 - m.k0) * m.r.len / (m.r.pts.length - 1)), part: m.all, full: m.k1 >= (m.r.pts.length - 1) * .9 };
     });
   }
   // Not certain: offer the likeliest pistes, best first, and let the skier decide.
@@ -268,7 +277,7 @@ function descents(pts, a, b, ctx, dem, between = false) {
 
 /**
  * Split a recording into rides and descents. `open` is true while recording: the last descent is then
- * left out until a new ride proves it is over, unless the skier has been standing still for a while.
+ * left out until a new ride proves it is over, unless the skier has been standing still for a while (`rest`).
  */
 export function analyse(points, ctx, dem, open = false) {
   const pts = clean(points), out = [];
@@ -285,7 +294,7 @@ export function analyse(points, ctx, dem, open = false) {
   else {
     let i = end;
     while (i > from && dist(pts[i - 1].xy, pts[end].xy) < 30) i--;
-    if (pts[end].t - pts[i].t > 240_000) out.push(...descents(pts, from, i, ctx, dem));
+    if (pts[end].t - pts[i].t > 240_000) out.push(...descents(pts, from, i, ctx, dem).map(e => ({ ...e, rest: true })));
   }
   return { pts, events: out, openFrom: from };
 }
@@ -304,17 +313,24 @@ export function pistesNear(lon, lat, ctx, { heading = null, within = 400, limit 
   return out.sort((x, y) => x.rank - y.rank).slice(0, limit);
 }
 
+/** The same descent looked at again, perhaps from a longer recording: between two real runs there is always a ride. */
+function sameRun(o, e) {
+  const both = Math.min(o.t1, e.t1) - Math.max(o.t0, e.t0);
+  return both > 0 && (o.piste === e.piste || both > .5 * Math.min(o.t1 - o.t0, e.t1 - e.t0));
+}
+
 /** Live view of a running recording. Keeps the raw points and reports each finished descent once. */
 export class Recorder {
   constructor(ctx, dem, onEvent) {
-    Object.assign(this, { ctx, dem, onEvent, points: [], base: 0, done: 0, last: null, phase: 'idle', lift: null, piste: null });
+    Object.assign(this, { ctx, dem, onEvent, points: [], base: 0, done: 0, told: [], spot: null, phase: 'idle', lift: null, piste: null });
   }
   push(p) {
     const prev = this.points[this.points.length - 1];
     if (prev && p.t <= prev.t) return;
     this.points.push(p);
     this.look(p, prev);
-    if (!this.tick || p.t - this.tick > 4000 || (prev && p.t - prev.t > GAP_MS)) { this.tick = p.t; this.settle(true); }
+    const xy = toXY(p.lon, p.lat), idle = this.spot && dist(this.spot, xy) < 25;            // while nobody moves, think less often
+    if (!this.tick || p.t - this.tick > (idle ? 20_000 : 4000) || (prev && p.t - prev.t > GAP_MS)) { this.tick = p.t; this.spot = xy; this.settle(true); }
   }
   /** Quick guess for the live display. */
   look(p, prev) {
@@ -341,12 +357,19 @@ export class Recorder {
     }
   }
   settle(open) {
-    const { events, pts } = analyse(this.points.slice(this.base), this.ctx, this.dem, open);
+    const { events, pts } = analyse(this.points.slice(this.base), this.ctx, this.dem, open), before = [...this.told];
     for (const e of events) {
-      if (e.t1 <= this.done + 1000 || (e.type === 'lift' && open && e === events[events.length - 1] && e.part < .5)) continue;
-      if (e.type === 'lift' && e.t0 <= this.done) { this.done = Math.max(this.done, e.t1); continue; }
-      if (e.type === 'lift' && open && e === events[events.length - 1]) { this.lastRide = e; continue; }   // still riding
-      this.done = e.t1;
+      if (e.type === 'lift') {
+        if (open && e === events[events.length - 1]) { if (e.part >= .5) this.lastRide = e; continue; }      // still riding
+        if (e.t1 <= this.done + 1000) continue;
+        if (e.t0 <= this.done) { this.done = e.t1; continue; }
+      } else {
+        // Standing still: count the run only if it went all the way down. A pause half way is just a pause.
+        if (e.rest && !(e.piste && e.full)) continue;
+        if (e.t1 <= this.done + 1000 || before.some(o => sameRun(o, e))) continue;
+        this.told = [...this.told, { piste: e.piste, t0: e.t0, t1: e.t1 }].slice(-8);
+      }
+      if (!e.rest) this.done = e.t1;
       this.onEvent?.({ ...e, track: e.type === 'run' ? pts.slice(e.a, e.b + 1).map(p => [p.lon, p.lat, p.t]) : null });
     }
     // Keep only what can still change: everything since the start of the latest ride.

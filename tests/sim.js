@@ -15,7 +15,7 @@ export function rng(seed) {
 
 const PACE = { chair: 2.6, gondola: 5.6, carpet: .8, drag: 2.4 };
 
-/** plan: [{ lift }, { piste, from?, to? }, { wait: seconds }]. sleep: [[from, to], ...] as shares of a leg index. */
+/** plan: [{ lift }, { piste, from?, to? }, { wait: seconds, blur?: metres of extra error, as inside a hut }]. sleep: [[from, to], ...] as shares of a leg index. */
 export function simulate(plan, { seed = 1, noise = 5, t0 = Date.UTC(2026, 11, 28, 8, 0), swing = 9 } = {}) {
   const r = rng(seed), out = [], legs = [];
   let t = t0, at = null, ex = r.normal() * noise, ey = r.normal() * noise;
@@ -33,7 +33,11 @@ export function simulate(plan, { seed = 1, noise = 5, t0 = Date.UTC(2026, 11, 28
   };
   for (const leg of plan) {
     const start = out.length;
-    if (leg.wait) { const c = at; for (let i = 0; i < leg.wait; i++) emit([c[0] + r.normal() * .4, c[1] + r.normal() * .4], 0); }
+    if (leg.wait) {
+      const c = at, b = leg.blur ?? 0, k = Math.exp(-1 / 40), g = b * Math.sqrt(1 - k * k); let bx = 0, by = 0;
+      for (let i = 0; i < leg.wait; i++) { bx = bx * k + r.normal() * g; by = by * k + r.normal() * g; emit([c[0] + bx + r.normal() * .4, c[1] + by + r.normal() * .4], 0); if (b) out[out.length - 1].acc = 15 + b; }
+      at = c;
+    }
     else if (leg.lift) {
       const l = data.lifts.find(x => x.id === leg.lift), p = new Path(l.line);
       walk(p.at(0)); for (let i = 0; i < 25; i++) emit(p.at(0), .1);

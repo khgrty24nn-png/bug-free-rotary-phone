@@ -2,7 +2,7 @@
 import { piste, COLORS, DB } from '../data.js';
 import { people } from '../store.js';
 import { runs, sum, dayNumber, compare } from '../stats.js';
-import { avatar, logo } from '../art.js';
+import { avatar } from '../art.js';
 import { t, fmt, dateName } from '../i18n.js';
 import { shareFile } from '../fx.js';
 import { toast } from '../dom.js';
@@ -29,11 +29,10 @@ export async function shareDay(day) {
     if (n > 1) { x.font = "28px 'Lilita One'"; const tw = x.measureText('×' + n).width + 24; x.fillStyle = '#FFCE1F'; x.beginPath(); x.roundRect ? x.roundRect(w - tw + 6, -8, tw, 44, 20) : x.rect(w - tw, -8, tw, 44); x.fill(); head(28, '×' + n, w - tw / 2 + 6, 24, { align: 'center' }); }
     let size = 27, name = p.name; x.font = `${size}px 'Lilita One'`; while (x.measureText(name).width > w - 28 && size > 17) x.font = `${--size}px 'Lilita One'`; head(size, name, 15, 258); x.restore();
   }
-  const y = top.length > 3 ? 1130 : 850, cells = [[t('by_runs'), fmt(s.runs)], [t('drop'), `${fmt(s.drop)} m`], [t('length'), `${fmt(s.dist / 1000, 1)} km`]];
-  cells.forEach(([k, v], i) => { head(62, v, 81 + i * 314, y); x.font = "800 28px 'Nunito'"; x.fillStyle = '#4A5A69'; x.fillText(k, 83 + i * 314, y + 40); });
-  if (like) { x.font = "800 29px 'Nunito'"; x.fillStyle = '#15202B'; x.fillText(t('like', { n: fmt(like.n, 1), x: t('t_' + like.id) }), 83, y + 92); }
+  const two = top.length > 3, y = two ? 1102 : 850, cells = [[t('by_runs'), fmt(s.runs)], [t('drop'), `${fmt(s.drop)} m`], [t('length'), `${fmt(s.dist / 1000, 1)} km`]];
+  cells.forEach(([k, v], i) => { head(62, v, 81 + i * 314, y); x.font = "800 28px 'Nunito'"; x.fillStyle = '#4A5A69'; x.fillText(k, 83 + i * 314, y + 38); });
+  if (like) { x.font = "800 29px 'Nunito'"; x.fillStyle = '#15202B'; x.fillText(t('like', { n: fmt(like.n, 1), x: t('t_' + like.id) }), 83, y + (two ? 80 : 98)); }
   const crew = people().filter(p => list.some(e => e.w.includes(p.id))).slice(0, 9); for (const [i, p] of crew.entries()) { const a = await fromSvg(avatar(p), 200, 204); if (a) x.drawImage(a, 78 + i * 104, H - 144, 94, 96); }
   const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', .9)); if (!blob) return toast('…');
   await shareFile(blob, `pista-${day}.jpg`, 'Pista!');
 }
-export { logo };

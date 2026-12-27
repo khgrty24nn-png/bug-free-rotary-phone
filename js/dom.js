@@ -69,9 +69,10 @@ export const confirm = (title, text, yes, { danger = false } = {}) => new Promis
 });
 
 // ---------------------------------------------------------------- toasts
-export function toast(text, { action = null, run = null, art = null, ms = 4200 } = {}) {
+/** A short note at the top. Notes with a button stay longer and are not pushed away by ones without. */
+export function toast(text, { action = null, run = null, art = null, ms = action ? 8000 : 4200 } = {}) {
   const box = document.getElementById('toasts'), el = h('div.toast', {}, art, h('div.grow', {}, text), action && h('button', { onclick: () => { gone(); run(); } }, action));
-  while (box.children.length > 1) box.firstChild.remove();
+  while (box.children.length > 1) ([...box.children].find(x => !x.querySelector('button')) ?? box.firstChild).remove();
   box.append(el);
   const timer = setTimeout(gone, ms); function gone() { clearTimeout(timer); el.remove(); }
   return gone;

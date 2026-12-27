@@ -1,5 +1,5 @@
 // The map tab: score on top, areas to fly to, tools on the right, tracking at the bottom.
-import { h, draw, ico, fill, press, toast, sheet, $ } from '../dom.js';
+import { h, ico, fill, press, toast, sheet, $ } from '../dom.js';
 import { DB, pages } from '../data.js';
 import { people, state, setPref } from '../store.js';
 import { runs, sum, today, dayNumber, collected, snowNow } from '../stats.js';
