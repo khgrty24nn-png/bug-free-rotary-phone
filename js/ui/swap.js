@@ -15,7 +15,7 @@ export function swap() {
 }
 
 async function show() {
-  const { default: qrcode } = await import('../../vendor/qrcode.mjs'), parts = frames(shareable()), cv = document.createElement('canvas'), dots = h('div.blocks', {}, parts.length > 1 && parts.map(() => h('i')));
+  const { default: qrcode } = await import('../../vendor/qrcode.js'), parts = frames(shareable()), cv = document.createElement('canvas'), dots = h('div.blocks', {}, parts.length > 1 && parts.map(() => h('i')));
   const draws = parts.map(bytes => { const q = qrcode(0, 'L'); q.addData(Array.from(bytes, b => String.fromCharCode(b)).join(''), 'Byte'); q.make(); return q; });
   let i = -1;
   const next = () => {

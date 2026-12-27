@@ -16,7 +16,7 @@ export function rng(seed) {
 const PACE = { chair: 2.6, gondola: 5.6, carpet: .8, drag: 2.4 };
 
 /** plan: [{ lift }, { piste, from?, to? }, { wait: seconds, blur?: metres of extra error, as inside a hut }]. sleep: [[from, to], ...] as shares of a leg index. */
-export function simulate(plan, { seed = 1, noise = 5, t0 = Date.UTC(2026, 11, 28, 8, 0), swing = 9 } = {}) {
+export function simulate(plan, { seed = 1, noise = 5, t0 = Date.UTC(2027, 0, 15, 8, 0), swing = 9 } = {}) {
   const r = rng(seed), out = [], legs = [];
   let t = t0, at = null, ex = r.normal() * noise, ey = r.normal() * noise;
   const emit = (xy, spd) => {
