@@ -1,5 +1,5 @@
 // Starts everything and switches between the tabs.
-import { h, $, ico, fill, toast, closeAll } from './dom.js';
+import { h, $, ico, fill, toast } from './dom.js';
 import { loadData } from './data.js';
 import { state, load, save, subscribe, people } from './store.js';
 import { t, setLang, guess } from './i18n.js';
@@ -41,20 +41,27 @@ async function boot() {
   $('#splash').classList.add('bye'); setTimeout(() => $('#splash').remove(), 500);
   resume();
   await Promise.all([startMap(), met]);
+  greeted = true; offlineNews();
   navigator.storage?.persist?.().catch(() => {});
 }
 boot().catch(e => { console.error(e); fill($('#splash'), h('p.center', { style: { padding: '30px' } }, 'Pista! could not start. Please reload.', h('br'), String(e.message ?? e))); });
 
 // ---------------------------------------------------------------- works without signal
+let greeted = false;
+/** Tell once that everything is on the phone, but not in the middle of the welcome. */
+function offlineNews() { if (net.ready && greeted && !state.prefs.saved) { state.prefs.saved = 1; save(); toast(t('offline_ok'), { art: ico('check'), ms: 7000 }); } }
+
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !/[?&]nosw/.test(location.search)) {
-  const had = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'ready') net.ready = true; });
-  navigator.serviceWorker.register('sw.js').then(reg => {
-    const fresh = w => w?.addEventListener('statechange', () => { if (w.state === 'installed' && had) toast(t('update'), { action: t('reload'), ms: 60_000, run: () => { if (live.on) return toast(t('track_stop_q')); w.postMessage('go'); } }); });
-    reg.addEventListener('updatefound', () => fresh(reg.installing)); if (reg.waiting && had) reg.waiting.postMessage('go');
-    navigator.serviceWorker.ready.then(r => r.active.postMessage('ready?'));
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) reg.update().catch(() => {}); });
+  const sw = navigator.serviceWorker, had = !!sw.controller;
+  sw.addEventListener('message', e => { if (e.data === 'ready') { net.ready = true; offlineNews(); } });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    // A new version waits politely: it starts when somebody taps the note, or with the next start of the app.
+    const offer = w => { if (had) toast(t('update'), { action: t('reload'), ms: 60_000, run: () => live.on ? toast(t('track_stop_q')) : w.postMessage('go') }); };
+    if (reg.waiting && had && !live.on) reg.waiting.postMessage('go');
+    reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
+    const fill = () => sw.ready.then(r => r.active?.postMessage('fill'));
+    fill(); addEventListener('online', fill);
+    document.addEventListener('visibilitychange', () => { if (document.hidden || !navigator.onLine) return; fill(); reg.update().catch(() => {}); });
   }).catch(e => console.warn('offline mode is off', e));
-  let once = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; location.reload(); } });
+  let once = false; sw.addEventListener('controllerchange', () => { if (had && !once) { once = true; location.reload(); } });
 }
-export { closeAll };

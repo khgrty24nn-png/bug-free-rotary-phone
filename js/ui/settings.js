@@ -15,7 +15,7 @@ export const net = { ready: false };                // set by main.js once every
 export function settings() {
   const row = (i, label, onclick) => h('button.item', { onclick }, typeof i === 'string' ? ico(i) : i, h('b.grow', {}, label), ico('next', 'i soft'));
   const flip = (i, label, key, def) => { const el = h('button.item', { role: 'switch', 'aria-checked': String(state.prefs[key] ?? def), onclick: () => { setPref({ [key]: !(state.prefs[key] ?? def) }); el.setAttribute('aria-checked', String(state.prefs[key])); play('pop'); } }, ico(i), h('b.grow', {}, label), h('span.toggle')); return el; };
-  const langs = h('div.seg', { style: { width: '190px' } }, [['en', 'English'], ['it', 'Italiano']].map(([l, n]) => h('button', { 'aria-pressed': String(lang() === l), onclick: () => { setLang(l); s.close(true); setPref({ lang: l }); settings(); } }, n)));
+  const langs = h('div.seg', { style: { width: '176px', flex: 'none' } }, [['en', 'English'], ['it', 'Italiano']].map(([l, n]) => h('button', { 'aria-pressed': String(lang() === l), onclick: () => { setLang(l); s.close(true); setPref({ lang: l }); settings(); } }, n)));
   const s = sheet({ title: t('settings'), tall: true }, h('div.list', {}, h('div.item', {}, ico('globe'), h('b.grow', {}, t('language')), langs), flip('sound', t('sound'), 'sound', true), flip('voice', t('voice'), 'voice', false),
     row('phone', t('safety'), sos), !installed() && row('home', t('install'), howToInstall), row('info', t('tips'), tips),
     row('save', t('backup'), backup), row('load', t('restore'), restore), row('map', t('gpx'), gpx), row('trash', t('wipe'), async () => { if (await confirm(t('wipe'), t('wipe_q'), t('wipe_yes'), { danger: true })) { s.close(true); wipe(); location.reload(); } })),

@@ -3,16 +3,16 @@
 import { DB, piste } from '../data.js';
 import { Recorder, prepare, pistesNear } from '../track.js';
 import { h, draw, ico, sheet, toast, confirm, fill } from '../dom.js';
-import { avatar, disc, snowIcon, SNOW, badgeIcon } from '../art.js';
-import { state, people, person, add, update, entries, save, changed } from '../store.js';
+import { disc, snowIcon, SNOW, badgeIcon } from '../art.js';
+import { state, people, person, add, update, entries, save, changed, box } from '../store.js';
 import { trophies, runs, sum, today } from '../stats.js';
 import { packTrack } from '../codec.js';
-import { t, fmt, metres, hour } from '../i18n.js';
+import { t, fmt, hour, lang } from '../i18n.js';
 import { keepAwake, play, say } from '../fx.js';
 import { setUser, setTrack, flyTo, inside, map } from '../map.js';
 import { finish, whoGrid, pickPiste } from './log.js';
 
-const KEEP = 'pista.rec', box = globalThis.localStorage;
+const KEEP = 'pista.rec';
 export const live = { on: false, phase: 'idle', piste: null, lift: null, alt: null, slope: null, found: 0, dist: 0, last: null, awake: false, ask: null };
 let ctx = null, rec = null, watch = null, follow = false, savedAt = 0, drawnAt = 0;
 const listeners = new Set();
@@ -50,10 +50,9 @@ function denied(e) {
 // ---------------------------------------------------------------- start, stop, carry on after a reload
 export function askStart() {
   if (!navigator.geolocation) return toast(t('gps_none'));
-  const who = new Set(crew()), tip = (i, text) => h('div.row', { style: { 'align-items': 'flex-start' } }, ico(i), h('p.grow.small', {}, text));
+  const who = new Set(crew()), tip = (art, text) => h('div.row', { style: { 'align-items': 'flex-start' } }, art, h('p.grow.small', {}, text));
   const s = sheet({ title: t('track_who'), foot: h('button.btn.main.wide', { onclick: () => { state.prefs.trackWho = [...who].sort(); state.prefs.who = [...who].sort(); save(); s.close(); start(); } }, ico('play'), t('track_start')) },
-    h('div.stack', {}, whoGrid(who), tip('info', t('track_how1')), tip('lock', t('track_how2')), tip('sun', t('track_how3'))));
-  s.el.querySelectorAll('.small').forEach(e => { if (!e.previousSibling.innerHTML) e.previousSibling.replaceWith(draw(badgeIcon('sun'))); });
+    h('div.stack', {}, whoGrid(who), tip(ico('info'), t('track_how1')), tip(ico('lock'), t('track_how2')), tip(draw(badgeIcon('sun')), t('track_how3'))));
 }
 export function start(old = null) {
   rec = new Recorder(context(), DB.dem, heard);
@@ -111,28 +110,41 @@ function credit(id, facts) {
 }
 
 // ---------------------------------------------------------------- the cards at the bottom of the map
+// Built once and then only updated: GPS news arrive every second, and rebuilding a button while a finger is on it loses the tap.
+const kept = { ask: ['', null], rec: ['', null] };
+const keep = (slot, key, make) => { if (kept[slot][0] !== key) kept[slot] = [key, key ? make() : null]; return kept[slot][1]; };
+
 export function dock() {
-  const out = [], q = state.asks[state.asks.length - 1];
-  if (q) {
-    const settle = id => { state.asks = state.asks.filter(x => x !== q); save(); if (id) { const { id: _, ask, slept, ...facts } = q; credit(id, facts); } changed('asks'); };
-    out.push(h('div.ask', {}, h('div', {}, h('b', {}, t('which_was')), h('div.soft.small', {}, [hour(q.t), q.drop && `↓ ${q.drop} m`, q.slept && t('slept')].filter(Boolean).join(' · '))),
-      h('div.opts', {}, q.ask.map(piste).filter(Boolean).map(p => h('button.opt', { onclick: () => settle(p.id) }, draw(disc(p, 'sm')), h('span.cut', {}, p.name))), h('button.opt', { style: { 'padding-left': '15px' }, onclick: async () => { const id = await pickPiste({ title: t('which_was'), hint: q.ask }); if (id) settle(id); } }, t('another')), h('button.opt', { style: { 'padding-left': '15px' }, onclick: () => settle(null) }, t('not_a_run')))));
-  } else if (live.ask && live.ask.until > Date.now() && state.log[live.ask.id] && !state.log[live.ask.id].s && !state.log[live.ask.id].d) {
-    const e = state.log[live.ask.id], p = piste(e.p);
-    out.push(h('div.ask', {}, h('div.row', {}, draw(disc(p)), h('div.grow', {}, h('b', {}, t('snow_how')), h('div.soft.small.cut', {}, p.name)), h('button', { 'aria-label': t('close'), style: { padding: '10px' }, onclick: () => { live.ask = null; tell(); } }, ico('x'))),
-      h('div.opts', {}, Object.keys(SNOW).map(s => h('button.opt', { onclick: () => { const id = live.ask.id; live.ask = null; update(id, { s }); play('pop'); toast(t('snow_thanks'), { art: draw(snowIcon(s)) }); tell(); } }, draw(snowIcon(s)), t('s_' + s))))));
-  }
-  out.push(live.on ? running() : h('button.rec', { onclick: askStart }, h('i.dot'), h('span.grow', { style: { color: 'inherit', 'font-size': '16px' } }, h('b', {}, t('track')), h('span', {}, t('track_x'))), ico('next')));
-  return out;
+  const q = state.asks[state.asks.length - 1], e = live.ask && live.ask.until > Date.now() ? state.log[live.ask.id] : null, snow = !q && e && !e.s && !e.d && piste(e.p);
+  const ask = keep('ask', q ? `q ${q.id} ${lang()}` : snow ? `s ${e.id} ${e.p} ${lang()}` : '', () => q ? whichCard(q) : snowCard(e));
+  const card = keep('rec', `${live.on} ${lang()}`, () => live.on ? runningCard() : h('button.rec', { onclick: askStart }, h('i.dot'), h('span.grow', { style: { color: 'inherit', 'font-size': '16px' } }, h('b', {}, t('track')), h('span', {}, t('track_x'))), ico('next')));
+  if (live.on) card.update();
+  return [ask, card].filter(Boolean);
 }
+function whichCard(q) {
+  const settle = id => { state.asks = state.asks.filter(x => x.id !== q.id); save(); if (id) { const { id: _, ask, slept, ...facts } = q; credit(id, facts); } changed('asks'); };
+  return h('div.ask', {}, h('div', {}, h('b', {}, t('which_was')), h('div.soft.small', {}, [hour(q.t), q.drop && `↓ ${q.drop} m`, q.slept && t('slept')].filter(Boolean).join(' · '))),
+    h('div.opts', {}, q.ask.map(piste).filter(Boolean).map(p => h('button.opt', { onclick: () => settle(p.id) }, draw(disc(p, 'sm')), h('span.cut', {}, p.name))), h('button.opt', { style: { 'padding-left': '15px' }, onclick: async () => { const id = await pickPiste({ title: t('which_was'), hint: q.ask }); if (id) settle(id); } }, t('another')), h('button.opt', { style: { 'padding-left': '15px' }, onclick: () => settle(null) }, t('not_a_run'))));
+}
+function snowCard(e) {
+  const p = piste(e.p);
+  return h('div.ask', {}, h('div.row', {}, draw(disc(p)), h('div.grow', {}, h('b', {}, t('snow_how')), h('div.soft.small.cut', {}, p.name)), h('button.x', { 'aria-label': t('close'), onclick: () => { live.ask = null; tell(); } }, ico('x'))),
+    h('div.opts', {}, Object.keys(SNOW).map(s => h('button.opt', { onclick: () => { live.ask = null; update(e.id, { s }); play('pop'); toast(t('snow_thanks'), { art: draw(snowIcon(s)) }); tell(); } }, draw(snowIcon(s)), t('s_' + s)))));
+}
+/** What the tracking card says now: [key of the picture, its maker, headline, small print]. */
 function status() {
-  const p = piste(live.piste), l = DB.liftById.get(live.lift), bits = [live.alt != null && t('alt', { n: live.alt }), live.phase === 'run' && live.slope != null && t('slope', { n: live.slope })];
-  if (live.phase === 'wait') return [h('i.dot'), t('track_wait'), ''];
-  if (live.phase === 'lift') return [h('span.art', {}, ico('up')), t('track_lift'), [l?.name || (l && t('lift_t_' + l.t)), ...bits].filter(Boolean).join(' · ')];
-  if (live.phase === 'run') return [p ? draw(disc(p)) : h('span.art', {}, ico('ski')), p?.name ?? t('track_run'), bits.filter(Boolean).join(' · ')];
-  return [h('i.dot'), t('track_idle'), [t('runs', { n: live.found }), ...bits].filter(Boolean).join(' · ')];
+  const p = piste(live.piste), l = DB.liftById.get(live.lift), bits = [live.alt != null && t('alt', { n: live.alt }), live.phase === 'run' && live.slope != null && t('slope', { n: live.slope })], line = (...x) => x.filter(Boolean).join(' · ');
+  if (live.phase === 'wait') return ['dot', () => h('i.dot'), t('track_wait'), ''];
+  if (live.phase === 'lift') return ['up', () => h('span.art', {}, ico('up')), t('track_lift'), line(l?.name || (l && t('lift_t_' + l.t)), ...bits)];
+  if (live.phase === 'run') return ['run' + (p?.id ?? ''), () => p ? draw(disc(p)) : h('span.art', {}, ico('ski')), p?.name ?? t('track_run'), line(...bits)];
+  return ['dot', () => h('i.dot'), t('track_idle'), line(t('runs', { n: live.found }), ...bits)];
 }
-function running() { const [art, a, b] = status(); return h('div.rec.on', {}, art, h('div.grow', { style: { 'min-width': '0' } }, h('b.cut', {}, a), h('span.cut.nums', {}, b)), h('button.round', { 'aria-label': t('pocket'), onclick: pocket }, ico('lock')), h('button.round', { 'aria-label': t('track_stop'), onclick: askStop }, ico('stop'))); }
+function runningCard() {
+  const art = h('span', { style: { display: 'grid', flex: 'none' } }), a = h('b.cut'), b = h('span.cut.nums'); let was = null;
+  const el = h('div.rec.on', {}, art, h('div.grow', {}, a, b), h('button.round', { 'aria-label': t('pocket'), onclick: pocket }, ico('lock')), h('button.round', { 'aria-label': t('track_stop'), onclick: askStop }, ico('stop')));
+  el.update = () => { const [key, make, head, small] = status(); if (key !== was) { was = key; fill(art, make()); } if (a.textContent !== head) a.textContent = head; if (b.textContent !== small) b.textContent = small; };
+  return el;
+}
 
 // ---------------------------------------------------------------- pocket mode: black, awake, deaf to touches
 export function pocket() {
@@ -146,4 +158,3 @@ export function pocket() {
   for (const k of ['touchmove', 'touchstart']) el.addEventListener(k, e => { if (e.cancelable && !slide.contains(e.target)) e.preventDefault(); }, { passive: false });
   const timer = setInterval(paint, 2000); paint(); document.body.append(el); slide.focus({ preventScroll: true });
 }
-export { metres, avatar, fill };

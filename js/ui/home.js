@@ -15,11 +15,13 @@ let root = null, snowOn = false, wait = null;
 const dockEl = h('div.dock');
 // The tools on the right stay above the bottom cards, however tall those get.
 new ResizeObserver(([x]) => document.documentElement.style.setProperty('--dock', x.contentRect.height + 'px')).observe(dockEl);
-onLive(() => { wait ??= setTimeout(() => { wait = null; if (root?.isConnected) fill(dockEl, dock()); }, 250); });
+onLive(() => { wait ??= setTimeout(() => { wait = null; if (root?.isConnected) place(); }, 250); });
+/** Cards that are already there stay untouched, so a tap or a sideways swipe on them is never interrupted. */
+function place() { const now = dock(); if (now.length !== dockEl.children.length || now.some((e, i) => e !== dockEl.children[i])) fill(dockEl, now); }
 
 export function home(el) {
   root = el; el.classList.add('over');
-  const s = sum(runs({ day: today() })), have = collected();
+  const s = sum(runs({ day: today() })), have = collected(), side = el.querySelector('.chips')?.scrollLeft ?? 0;
   fill(el, h('div.top', {}, h('div.row', { style: { gap: '8px' } },
     h('button.score', { onclick: () => nav.go('crew') }, faces(people().map(p => p.id), 3), h('div.grow', {}, h('b.cut', {}, `${t('day', { n: dayNumber() })} · ${s.runs ? t('runs', { n: s.runs }) : t('no_runs')}`), s.runs > 0 && h('span.cut', {}, t('down_m', { m: Math.round(s.drop) })))),
     h('button.round.sos', { 'aria-label': t('sos'), onclick: sos }, 'SOS'), h('button.round', { 'aria-label': t('settings'), onclick: settings }, ico('tune'))),
@@ -27,7 +29,7 @@ export function home(el) {
   h('div.side', {}, h('button.round', { 'aria-label': t('locate'), onclick: locate }, ico('locate')),
     h('button.round', { 'aria-label': t('view3d'), 'aria-pressed': press(!state.prefs.flat), onclick: () => { setPref({ flat: !state.prefs.flat }); M.setFlat(!!state.prefs.flat); } }, ico('cube')),
     h('button.round', { 'aria-label': t('show_snow'), 'aria-pressed': press(snowOn), onclick: () => { snowOn = !snowOn; if (snowOn && !snowMap().size) toast(t('snow_none')); mapInfo(); home(root); } }, ico('flake'))), dockEl);
-  fill(dockEl, dock());
+  place(); el.querySelector('.chips').scrollLeft = side;
 }
 const snowMap = () => new Map(DB.pistes.map(p => [p.id, snowNow(p.id)?.s]).filter(([, s]) => s));
 export function mapInfo() { const count = new Map(); for (const e of runs()) count.set(e.p, (count.get(e.p) ?? 0) + (e.x ?? 1)); M.setInfo({ count, snow: snowMap(), showSnow: snowOn }); }

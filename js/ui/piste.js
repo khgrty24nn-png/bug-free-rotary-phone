@@ -27,7 +27,7 @@ function page(p, s) {
     p.len > 0 && h('div.facts', { style: { 'margin-top': '12px' } }, fact('length', t('length'), `${fmt(p.len)} m`), p.drop > 0 && fact('down', t('drop'), `${fmt(p.drop)} m`), st.dur ? fact('clock', t('our_time'), t('min', { x: clock(st.dur) }), t('our_time_avg', { n: st.timed })) : null),
     p.avg != null && h('div.sec', {}, h('h2', {}, t('steep_' + steep)), wedges(p), profile(p), h('p.soft.small', {}, t('measured'))),
     h('div.sec', {}, h('h2', {}, t('snow_now')), now ? h('div.row', { style: { opacity: Date.now() - now.t > STALE ? '.6' : '1' } }, draw(snowIcon(now.s)), h('div', {}, h('b', {}, t('s_' + now.s)), h('div.soft.small', {}, by(now) + (Date.now() - now.t > STALE ? ` · ${t('snow_old')}` : '')))) : h('p.soft', {}, t('snow_unknown')),
-      snow.filter(e => e !== now).map(e => h('div.row.small.soft', {}, draw(snowIcon(e.s, 'i')), t('s_' + e.s), '·', by(e)))),
+      snow.filter(e => e !== now).map(e => h('div.row.small.soft', {}, draw(snowIcon(e.s, 'i')), h('span', {}, `${t('s_' + e.s)} · ${by(e)}`)))),
     h('div.sec', {}, h('h2', {}, t('who_did')), st.by.length ? h('div.list', {}, st.by.filter(([w]) => person(w)).map(([w, n]) => h('div.item', {}, draw(avatar(person(w))), h('b.grow', {}, person(w).name), h('span.times', {}, t('times_n', { n }))))) : h('p.soft', {}, st.times ? t('times_n', { n: st.times }) : t('nobody'))),
     h('div', { style: { 'padding-top': '14px', display: 'grid', 'justify-items': 'start' } }, p.line && h('button.link', { onclick: () => { closeAll(); nav.showOnMap(p.id); } }, ico('map'), t('see_map')), h('button.link', { onclick: () => fixSign(p) }, ico('edit'), t('wrong_sign')), p.fixed && h('p.soft.small', {}, t('fixed'))),
   ];

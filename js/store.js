@@ -13,7 +13,8 @@ const KEY = 'pista.v1';
 const fresh = () => ({ v: 1, dev: Math.random().toString(36).slice(2, 5).padEnd(3, 'x'), people: {}, log: {}, fixes: {}, asks: [], prefs: { sound: true, voice: false, flat: false } });
 
 export let state = fresh();
-const box = globalThis.localStorage;
+/** The phone's storage, or null where the browser forbids it (then everything lives until the page is closed). */
+export const box = (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })();
 
 export function load() {
   try { const raw = box?.getItem(KEY); if (raw) state = { ...fresh(), ...JSON.parse(raw) }; } catch (e) { console.warn('could not read the diary', e); }
@@ -22,7 +23,7 @@ export function load() {
 }
 let broken = false;
 export function save() {
-  try { box?.setItem(KEY, JSON.stringify(state)); broken = false; } catch (e) { if (!broken) console.warn('could not save', e); broken = true; }
+  try { box.setItem(KEY, JSON.stringify(state)); broken = false; } catch (e) { if (!broken) console.warn('could not save', e); broken = true; }
   return !broken;
 }
 

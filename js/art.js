@@ -99,7 +99,7 @@ export function avatar(who, cls = 'ava') {
 }
 
 // ---------------------------------------------------------------- piste discs, stickers, badges, logo
-export const disc = (x, cls = '') => `<span class="disc ${x.c} ${cls}">${String(x.n || '•').replace(/[^\w.•-]/g, '').slice(0, 4)}</span>`;
+export const disc = (x, cls = '') => `<span class="disc ${x.c} ${cls} ${x.n ? '' : 'plain'}">${String(x.n ?? '').replace(/[^\w.-]/g, '').slice(0, 4)}</span>`;
 
 /** Piste ribbon on its mountain. Coordinates live in data/ribbons.json, the picture in art/p. */
 export function scene(x, { photo = true, id = '' } = {}) {

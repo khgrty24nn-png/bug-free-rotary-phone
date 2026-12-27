@@ -39,7 +39,7 @@ const D = {
 
   // crew
   crew_empty: ['Who is in your crew?', 'Chi c\'è nella squadra?'], add_skier: ['Add a skier', 'Aggiungi uno sciatore'], edit_skier: ['Who is this?', 'Chi è?'], name_ph: ['Name or nickname', 'Nome o soprannome'], animal: ['Pick an animal', 'Scegli un animale'], helmet: ['Pick a helmet', 'Scegli il casco'], remove_skier: ['Remove from the crew', 'Togli dalla squadra'], remove_skier_q: ['Runs already written down stay in the diary.', 'Le discese già segnate restano nel diario.'],
-  by_stickers: ['Stickers', 'Figurine'], by_runs: ['Runs', 'Discese'], by_drop: ['Metres down', 'Dislivello'], race: ['Who is ahead?', 'Chi è in testa?'], race_note: ['No speed ranking here, on purpose.', 'Niente classifica di velocità, apposta.'], diary: ['Diary', 'Diario'], diary_empty: ['Your runs will show up here.', 'Qui appariranno le vostre discese.'], share_day: ['Share this day', 'Condividi la giornata'], swap: ['Swap with another phone', 'Scambia con un altro telefono'], km: ['{x} km', '{x} km'],
+  by_stickers: ['Stickers', 'Figurine'], by_runs: ['Runs', 'Discese'], by_drop: ['Metres', 'Dislivello'], race: ['Who is ahead?', 'Chi è in testa?'], race_note: ['No speed ranking here, on purpose.', 'Niente classifica di velocità, apposta.'], diary: ['Diary', 'Diario'], diary_empty: ['Your runs will show up here.', 'Qui appariranno le vostre discese.'], share_day: ['Share this day', 'Condividi la giornata'], swap: ['Swap with another phone', 'Scambia con un altro telefono'], km: ['{x} km', '{x} km'],
   like: ['That is {n}× {x}', 'È {n}× {x}'], t_pisa: ['the Leaning Tower of Pisa', 'la Torre di Pisa'], t_duomo: ['Milan Cathedral', 'il Duomo di Milano'], t_eiffel: ['the Eiffel Tower', 'la Torre Eiffel'], t_burj: ['the tallest building in the world', 'il grattacielo più alto del mondo'], t_vesuvio: ['Mount Vesuvius', 'il Vesuvio'], t_marmolada: ['the Marmolada', 'la Marmolada'], t_blanc: ['Mont Blanc', 'il Monte Bianco'], t_everest: ['Mount Everest', 'l\'Everest'],
   a_fox: ['Fox', 'Volpe'], a_bear: ['Bear', 'Orso'], a_marmot: ['Marmot', 'Marmotta'], a_wolf: ['Wolf', 'Lupo'], a_lynx: ['Lynx', 'Lince'], a_owl: ['Owl', 'Gufo'], a_deer: ['Deer', 'Cervo'], a_ibex: ['Ibex', 'Stambecco'], a_hare: ['Hare', 'Lepre'], a_badger: ['Badger', 'Tasso'], a_yeti: ['Yeti', 'Yeti'],
 
@@ -79,14 +79,16 @@ export function t(key, v = {}) {
   const pair = D[key]; if (!pair) { console.warn('missing words:', key); return key; }
   let s = pair[current === 'it' ? 1 : 0];
   if (s.includes('|')) { const [one, many] = s.split('|'); s = +v.n === 1 ? one : many; }
-  return s.replace(/\{(\w+)\}/g, (m, k) => { const x = v[k]; return x == null ? m : typeof x === 'number' ? fmt(x) : x; });
+  return glue(s.replace(/\{(\w+)\}/g, (m, k) => { const x = v[k]; return x == null ? m : typeof x === 'number' ? fmt(x) : x; }));
 }
+/** A number and its unit stay on the same line. */
+const glue = s => s.replace(/(\d) (?=(?:k?m|min|h|metres|metri)\b)/g, '$1\u00a0');
 /** For sentences with an icon in the middle: ['Tap Share ', ' at the bottom']. */
 export const around = key => t(key).split('{i}');
 
 const loc = () => current === 'it' ? 'it-IT' : 'en-GB';
 export const fmt = (n, d = 0) => Number(n).toLocaleString(loc(), { maximumFractionDigits: d, useGrouping: Math.abs(n) >= 1000 ? 'always' : false });
-export const metres = m => m >= 1000 ? `${fmt(m / 1000, 1)} km` : `${fmt(Math.round(m))} m`;
+export const metres = m => m >= 1000 ? `${fmt(m / 1000, 1)}\u00a0km` : `${fmt(Math.round(m))}\u00a0m`;
 export const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 export const hour = ts => new Date(ts).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' });
 export const dateName = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long' }); };
